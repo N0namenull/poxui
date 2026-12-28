@@ -193,9 +193,11 @@ def bulk_client(root, gateway, rate, direction, hosts):
 
     def transfer(index):
         host = hosts[index % len(hosts)]
+        # Do not idle an established TLS session while waiting for other
+        # handshakes: the WAN request timeout starts at accept.
+        barrier.wait()
         with socket.create_connection((ips[host], 443), timeout=6) as raw:
             with ctx.wrap_socket(raw, server_hostname=host) as stream:
-                barrier.wait()
                 start = time.monotonic()
                 method = 'POST' if upload else 'GET'
                 stream.sendall((f'{method} /bulk HTTP/1.1\\r\\nHost: {host}\\r\\nX-Rate: {rate}\\r\\n'

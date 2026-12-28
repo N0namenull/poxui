@@ -58,5 +58,6 @@ jobs:
           path: |
             .agents-work/memory-regression/*/results/geneva/*/micro.json
             .agents-work/memory-regression/*/results/geneva/*/micro.log
+            .agents-work/memory-regression/*/results/geneva/*/micro.artifacts/geneva-wan.log
             .agents-work/memory-regression/*/results/geneva/summary.json
             .agents-work/memory-regression/*/manifest.txt
