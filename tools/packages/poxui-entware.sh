@@ -36,7 +36,7 @@ trap 'exit 1' HUP INT TERM
 cd "$work"
 fetch() { curl --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 20 --max-time 300 "$1" -o "$2"; }
 fetch "$base/keys/poxui.pem" poxui.pem
-echo '2261ff4b6814c696f8e1e03fbeec3a698e1ddc2fc9021ba2514bf6b136ed98b8  poxui.pem' | sha256sum -c -
+echo 'b1ae31fbfaecd1608e45b5fdcbb8dcaf5036ac000aa197d421c1fb66c637c8b4  poxui.pem' | sha256sum -c -
 if [ "$rollback" = 1 ]; then base=$base/previous; fi
 url=$base/entware/$feed
 fetch "$url/Packages" Packages

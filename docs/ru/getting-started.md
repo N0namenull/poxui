@@ -184,7 +184,7 @@ gh attestation verify poxui-micro-linux-arm64 --repo n0namenull/poxui \
 
 ## Установка из репозитория пакетов { #native-packages }
 
-Репозиторий пакетов PoxUI пока недоступен. Для Entware и нативного OpenWrt используйте bootstrap. Инструкции ниже предназначены для будущего репозитория подписанных пакетов. Перед переходом убедитесь, что [версия пакетов](https://n0namenull.github.io/poxui-packages/version.txt) соответствует [аттестованному бинарному релизу](#verify-release-provenance).
+Подписанные пакеты доступны начиная с PoxUI v0.3.0. Перед переходом убедитесь, что [версия пакетов](https://n0namenull.github.io/poxui-packages/version.txt) соответствует [аттестованному бинарному релизу](#verify-release-provenance). В пакеты входят те же бинарники. У PoxUI собственные ключи подписи, отличные от AxUI. Используйте отпечатки из актуальной инструкции в `main`, а не из архива исходников v0.3.0, выпущенного до создания репозитория пакетов.
 
 ### Перед сменой способа установки
 
@@ -233,7 +233,7 @@ curl -fsSL --proto '=https' -o poxui-entware.sh https://raw.githubusercontent.co
 
 Один раз выполните **один** блок настройки. Перед добавлением ключа в общесистемное хранилище доверенных ключей пакетного менеджера команда сверяет SHA-256 файла ключа со значением из этого руководства. Не подставляйте вместо него отпечаток с сайта загрузки.
 
-**OpenWrt 24.10 (`opkg`, ключ usign `f47bb4bcb933df36`):**
+**OpenWrt 24.10 (`opkg`, ключ usign `6c28a71480f79fa1`):**
 
 ```sh
 (
@@ -246,7 +246,7 @@ curl -fsSL --proto '=https' -o poxui-entware.sh https://raw.githubusercontent.co
   key=$(mktemp)
   trap 'rm -f "$key"' EXIT
   curl -fsS "$base/keys/poxui.pub" -o "$key"
-  printf '%s  %s\n' 3f4ff666648e3a4496f044708076dc7f2b964c56a336040260307ef4be2cedac "$key" | sha256sum -c -
+  printf '%s  %s\n' 04e6453c64058bbe05e7158afa4cdd88794d3bcdf28a555d2dce7c109a626f16 "$key" | sha256sum -c -
   opkg-key add "$key"
   printf 'src/gz poxui %s/openwrt/24.10/%s\n' "$base" "$DISTRIB_ARCH" > /etc/opkg/poxui.conf
 )
@@ -267,7 +267,7 @@ curl -fsSL --proto '=https' -o poxui-entware.sh https://raw.githubusercontent.co
   key=$(mktemp)
   trap 'rm -f "$key"' EXIT
   curl -fsS "$base/keys/poxui.pem" -o "$key"
-  printf '%s  %s\n' 2261ff4b6814c696f8e1e03fbeec3a698e1ddc2fc9021ba2514bf6b136ed98b8 "$key" | sha256sum -c -
+  printf '%s  %s\n' b1ae31fbfaecd1608e45b5fdcbb8dcaf5036ac000aa197d421c1fb66c637c8b4 "$key" | sha256sum -c -
   cp "$key" /etc/apk/keys/poxui.pem
   printf '%s/openwrt/25.12/%s/packages.adb\n' "$base" "$DISTRIB_ARCH" > /etc/apk/repositories.d/poxui.list
 )
@@ -308,7 +308,7 @@ curl -fsSL --proto '=https' -o poxui-entware.sh https://raw.githubusercontent.co
 
 Чтобы на Entware вернуться к **предыдущему опубликованному пакету** без смены способа установки, выполните `/opt/bin/sh poxui-entware.sh --rollback vX.Y.Z`, указав точный предыдущий тег. Команда использует подписанный снимок `previous/`, а не произвольный старый релиз.
 
-Для удаления пакета или возврата к bootstrap остановите PoxUI и выполните `opkg remove poxui` на Entware или OpenWrt 24.10 либо `apk del poxui` на OpenWrt 25.12. Настройки, токен и локальные снимки Geo сохранятся. Если репозиторий OpenWrt больше не нужен, дополнительно удалите только добавленные выше файлы: `/etc/opkg/poxui.conf` и `/etc/opkg/keys/f47bb4bcb933df36` либо `/etc/apk/repositories.d/poxui.list` и `/etc/apk/keys/poxui.pem`.
+Для удаления пакета или возврата к bootstrap остановите PoxUI и выполните `opkg remove poxui` на Entware или OpenWrt 24.10 либо `apk del poxui` на OpenWrt 25.12. Настройки, токен и локальные снимки Geo сохранятся. Если репозиторий OpenWrt больше не нужен, дополнительно удалите только добавленные выше файлы: `/etc/opkg/poxui.conf` и `/etc/opkg/keys/6c28a71480f79fa1` либо `/etc/apk/repositories.d/poxui.list` и `/etc/apk/keys/poxui.pem`.
 
 Для отката через bootstrap убедитесь, что пакет успешно удалён, при необходимости восстановите совместимые настройки из резервной копии и вместо `vX.Y.Z` подставьте сохранённый тег рабочей версии. Bootstrap запустит службу и включит автозапуск:
 

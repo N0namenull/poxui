@@ -184,7 +184,7 @@ Releases that include `poxui.spdx.json` also ship an SPDX software bill of mater
 
 ## Native packages
 
-The PoxUI package feed is not yet available. Use the bootstrap for Entware or native OpenWrt. The instructions below are for a future signed feed. Before switching, check that the [feed version](https://n0namenull.github.io/poxui-packages/version.txt) matches the [attested binary release](#verify-release-provenance).
+Signed packages are available from PoxUI v0.3.0. Before switching, check that the [feed version](https://n0namenull.github.io/poxui-packages/version.txt) matches the [attested binary release](#verify-release-provenance). The packages contain the same binaries. PoxUI uses its own signing keys, not AxUI's. Use the fingerprints below from the current `main` guide, not those in the v0.3.0 source archive, which predates the feed.
 
 ### Before switching installation methods
 
@@ -233,7 +233,7 @@ Install `curl` and CA certificates first. The package requires `iptables-nft` an
 
 Run **one** setup block once. It checks the public key file's SHA-256 against this guide before granting system-wide package trust. Do not replace the fingerprint with a value from the download site.
 
-**OpenWrt 24.10 (`opkg`, usign key `f47bb4bcb933df36`):**
+**OpenWrt 24.10 (`opkg`, usign key `6c28a71480f79fa1`):**
 
 ```sh
 (
@@ -246,7 +246,7 @@ Run **one** setup block once. It checks the public key file's SHA-256 against th
   key=$(mktemp)
   trap 'rm -f "$key"' EXIT
   curl -fsS "$base/keys/poxui.pub" -o "$key"
-  printf '%s  %s\n' 3f4ff666648e3a4496f044708076dc7f2b964c56a336040260307ef4be2cedac "$key" | sha256sum -c -
+  printf '%s  %s\n' 04e6453c64058bbe05e7158afa4cdd88794d3bcdf28a555d2dce7c109a626f16 "$key" | sha256sum -c -
   opkg-key add "$key"
   printf 'src/gz poxui %s/openwrt/24.10/%s\n' "$base" "$DISTRIB_ARCH" > /etc/opkg/poxui.conf
 )
@@ -267,7 +267,7 @@ Run `opkg update && test -s /var/opkg-lists/poxui && opkg list poxui`. Check tha
   key=$(mktemp)
   trap 'rm -f "$key"' EXIT
   curl -fsS "$base/keys/poxui.pem" -o "$key"
-  printf '%s  %s\n' 2261ff4b6814c696f8e1e03fbeec3a698e1ddc2fc9021ba2514bf6b136ed98b8 "$key" | sha256sum -c -
+  printf '%s  %s\n' b1ae31fbfaecd1608e45b5fdcbb8dcaf5036ac000aa197d421c1fb66c637c8b4 "$key" | sha256sum -c -
   cp "$key" /etc/apk/keys/poxui.pem
   printf '%s/openwrt/25.12/%s/packages.adb\n' "$base" "$DISTRIB_ARCH" > /etc/apk/repositories.d/poxui.list
 )
@@ -308,7 +308,7 @@ Upgrades preserve the running and autostart settings. Recheck status, DNS and ro
 
 On Entware, to return to the **previous published package** without changing owners, run `/opt/bin/sh poxui-entware.sh --rollback vX.Y.Z` with the exact previous tag. This uses the signed `previous/` snapshot, not an arbitrary older release.
 
-To remove the package or return to bootstrap, stop PoxUI and use `opkg remove poxui` on Entware or OpenWrt 24.10, or `apk del poxui` on OpenWrt 25.12. This keeps your settings, token and local Geo snapshots. If retiring the OpenWrt feed, also remove only the files added above: `/etc/opkg/poxui.conf` and `/etc/opkg/keys/f47bb4bcb933df36`, or `/etc/apk/repositories.d/poxui.list` and `/etc/apk/keys/poxui.pem`.
+To remove the package or return to bootstrap, stop PoxUI and use `opkg remove poxui` on Entware or OpenWrt 24.10, or `apk del poxui` on OpenWrt 25.12. This keeps your settings, token and local Geo snapshots. If retiring the OpenWrt feed, also remove only the files added above: `/etc/opkg/poxui.conf` and `/etc/opkg/keys/6c28a71480f79fa1`, or `/etc/apk/repositories.d/poxui.list` and `/etc/apk/keys/poxui.pem`.
 
 For rollback to a known-good bootstrap release, confirm package removal succeeded, restore compatible settings from the backup if needed, then use the saved tag in place of `vX.Y.Z`. The bootstrap starts the service and enables autostart:
 

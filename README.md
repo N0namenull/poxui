@@ -101,7 +101,7 @@ CI exposes the independent **Micro 128 MiB** memory certification and the compil
 
 ## Configuration and router installation
 
-Use the bootstrap below for PoxUI. The [signed package feed](docs/en/getting-started.md#native-packages) is not yet available. Do not install a package over a bootstrap installation.
+Choose the bootstrap below or [signed Entware and OpenWrt packages](docs/en/getting-started.md#native-packages) starting with PoxUI v0.3.0. Do not install a package over a bootstrap installation.
 
 For manual installation, download the files for your router from [GitHub Releases](https://github.com/n0namenull/poxui/releases/latest) and verify them against `SHA256SUMS` before transferring them to the router.
 

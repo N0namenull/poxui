@@ -31,7 +31,8 @@ bash "$smoke/fixtures.sh" "$work"
 
 # Pin the disposable key in a test copy. Only the download boundary is offline.
 fingerprint=$(sha256sum "$site/keys/poxui.pem" | cut -d' ' -f1)
-sed "s/2261ff4b6814c696f8e1e03fbeec3a698e1ddc2fc9021ba2514bf6b136ed98b8/$fingerprint/" \
+pinned=$(sha256sum tools/packages/keys/poxui.pem | cut -d' ' -f1)
+sed "s/$pinned/$fingerprint/" \
     tools/packages/poxui-entware.sh > "$work/entware/client.sh"
 
 # Construct a valid index with a foreign signer, keeping the real signed package.

@@ -40,7 +40,7 @@ def validate(payload, tag, revision, assets):
 
 
 def fetch(tag, payload):
-    if not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', tag) or api()['id'] != 1499046551:
+    if not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', tag) or api()['id'] != 1514595464:
         raise ValueError('invalid release request')
     release = api('/releases/latest')
     revision = api(f'/commits/refs/tags/{tag}')['sha']

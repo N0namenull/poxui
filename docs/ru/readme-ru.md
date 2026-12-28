@@ -97,7 +97,7 @@ make build-router
 
 ## Настройка и установка на роутер
 
-Начиная с v0.2.0 можно выбрать bootstrap по инструкции ниже или [подписанные пакеты Entware и OpenWrt](getting-started.md#native-packages). Не ставьте пакет поверх установки bootstrap.
+Начиная с PoxUI v0.3.0 можно выбрать bootstrap по инструкции ниже или [подписанные пакеты Entware и OpenWrt](getting-started.md#native-packages). Не ставьте пакет поверх установки bootstrap.
 
 Для ручной установки скачайте файлы для своей модели со страницы [релизов](https://github.com/n0namenull/poxui/releases/latest) и сверьте контрольные суммы с `SHA256SUMS` перед переносом файлов на роутер.
 
