@@ -124,6 +124,12 @@ if __name__ == '__main__':
         parser.add_argument('--' + key, type=int, required=True)
     parser.set_defaults(scenario='vless', geo_matrix=False)
     args = parser.parse_args()
-    args.processes, args.workers = (0, 0) if args.profile == 'vless' else map(int, args.profile.split('x'))
+    if args.profile == 'direct':
+        args.processes, args.workers = 2, 1
+        from direct_geneva import direct_benchmark
+        def benchmark(fixture, result):
+            direct_benchmark(fixture, result, summarize)
+    else:
+        args.processes, args.workers = (0, 0) if args.profile == 'vless' else map(int, args.profile.split('x'))
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     protocol.run(args, {}, Fixture, benchmark=benchmark)

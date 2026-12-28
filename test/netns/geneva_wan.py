@@ -1,4 +1,5 @@
 """Synthetic DNS, HTTP and HTTPS endpoints shared by the isolated router gates."""
+from concurrent.futures import ThreadPoolExecutor
 import http.client
 import ipaddress
 import json
@@ -57,11 +58,57 @@ class DoT(DNS):
                 self.request.sendall(len(reply).to_bytes(2, 'big') + reply)
 
 
+STREAMS = 8
+
+
+def blocks(rate):
+    # Eight seconds of aggregate payload split equally among streams.
+    return round(rate * 1_000_000 / (len(DATA) * STREAMS))
+
+
+def send_bulk(write, rate):
+    start = time.monotonic()
+    for i in range(blocks(rate)):
+        delay = start + (i + 1) * len(DATA) * STREAMS * 8 / (rate * 1_000_000) - time.monotonic()
+        if delay > 0:
+            time.sleep(delay)
+        write(DATA)
+
+
+def verify_bulk(read, rate):
+    for _ in range(blocks(rate)):
+        if read(len(DATA)) != DATA:
+            raise ValueError('incorrect bulk HTTPS payload')
+
+
 class HTTP(BaseHTTPRequestHandler):
     timeout = 6
 
+    def do_POST(self):
+        self.bulk(True)
+
+    def bulk(self, upload):
+        rate = int(self.headers['X-Rate'])
+        if (self.client_address[0] != '198.51.100.1' or self.path != '/bulk' or
+                rate not in (100, 300, 1000)):
+            self.send_error(403)
+            return
+        size = blocks(rate) * len(DATA)
+        if upload:
+            if int(self.headers['Content-Length']) != size:
+                self.send_error(400)
+                return
+            verify_bulk(self.rfile.read, rate)
+        self.send_response(200)
+        self.send_header('Content-Length', str(0 if upload else size))
+        self.end_headers()
+        if not upload:
+            send_bulk(self.wfile.write, rate)
+
     def do_GET(self):
         host = self.headers['Host']
+        if self.path == '/bulk':
+            return self.bulk(False)
         print(json.dumps([self.path, host, self.client_address[0]]), flush=True)
         if self.path == '/' and host.startswith('cpu-search') and self.client_address[0] == '198.51.100.1':
             # Exercise both eval and evolve within the normal search deadline.
@@ -137,12 +184,46 @@ def fetch(root, host, gateway, count):
     print(json.dumps({'bytes': count * len(DATA), 'seconds': time.monotonic() - start}))
 
 
+def bulk_client(root, gateway, rate, direction, hosts):
+    ctx = ssl.create_default_context(cafile=str(Path(root) / 'ca.pem'))
+    ips = {host: resolve(host, gateway) for host in hosts}
+    barrier = threading.Barrier(STREAMS, timeout=10)
+    upload = direction == 'upload'
+    size = blocks(rate) * len(DATA)
+
+    def transfer(index):
+        host = hosts[index % len(hosts)]
+        with socket.create_connection((ips[host], 443), timeout=6) as raw:
+            with ctx.wrap_socket(raw, server_hostname=host) as stream:
+                barrier.wait()
+                start = time.monotonic()
+                method = 'POST' if upload else 'GET'
+                stream.sendall((f'{method} /bulk HTTP/1.1\\r\\nHost: {host}\\r\\nX-Rate: {rate}\\r\\n'
+                                f'Content-Length: {size if upload else 0}\\r\\nConnection: close\\r\\n\\r\\n').encode())
+                if upload:
+                    send_bulk(stream.sendall, rate)
+                with http.client.HTTPResponse(stream) as response:
+                    response.begin()
+                    if response.status != 200 or response.length != (0 if upload else size):
+                        raise ValueError('bulk transfer rejected')
+                    if not upload:
+                        verify_bulk(response.read, rate)
+                return start, time.monotonic()
+
+    with ThreadPoolExecutor(STREAMS) as pool:
+        timings = list(pool.map(transfer, range(STREAMS)))
+    print(json.dumps({'start': min(t[0] for t in timings), 'end': max(t[1] for t in timings),
+                      'streams': STREAMS, 'bytes': size * STREAMS}))
+
+
 if __name__ == '__main__':
     action, root, *args = sys.argv[1:]
     if action == 'serve':
         serve(root)
     elif action == 'cert':
         certificate(root)
+    elif action == 'bulk':
+        bulk_client(root, args[0], int(args[1]), args[2], args[3:])
     else:
         host, gateway, count = args
         try:

@@ -8,17 +8,19 @@ MODE=micro
 GEO_CONTROL=c9a35a3da2c165a97544a92b5df6df6bd3b461fc
 geo_matrix=0
 cpu_matrix=0
+direct=0
 if [ "$#" -ne 0 ]; then
     if [ "$#" -eq 1 ] && [ "$1" = --geo-matrix ]; then
         geo_matrix=1
         MODE=geo
-    elif [ "$#" -eq 1 ] && [ "$1" = --cpu-matrix ]; then
+    elif [ "$#" -eq 1 ] && { [ "$1" = --cpu-matrix ] || [ "$1" = --direct-geneva ]; }; then
         MODE=geneva
         cpu_matrix=1
+        if [ "$1" = --direct-geneva ]; then direct=1; fi
     elif [ "$#" -eq 1 ] && [ "$1" = --geneva ]; then
         MODE=geneva
     else
-        echo "usage: sh test/memory/run.sh [--geo-matrix|--geneva|--cpu-matrix]" >&2
+        echo "usage: sh test/memory/run.sh [--geo-matrix|--geneva|--cpu-matrix|--direct-geneva]" >&2
         exit 1
     fi
 fi
@@ -653,7 +655,11 @@ fi
     printf 'engine_ncpu=%s\nrouter_memory_bytes=%s\nrouter_memory_swap_bytes=%s\n' "$NCPU" "$ROUTER_MEMORY" "$ROUTER_MEMORY"
     printf 'router_cpus=2\nrouter_pid_host=true\ndaemon_env_overrides=off\n'
     if [ "$cpu_matrix" = 1 ]; then
-        printf 'benchmark=cpu\nrounds=3\nrates_mbps=50,100,300,1000\n'
+        if [ "$direct" = 1 ]; then
+            printf 'benchmark=direct-geneva\nrounds=3\nrates_mbps=100,300,1000\n'
+        else
+            printf 'benchmark=cpu\nrounds=3\nrates_mbps=50,100,300,1000\n'
+        fi
     else
         if [ "$MODE" = geneva ]; then
             printf 'combined_rss_limit_bytes=100663296\ncgroup_peak_limit_bytes=134217728\nprocesses=%s\nworkers=%s\n' "$GENEVA_PROCESSES" "$GENEVA_WORKERS"
@@ -705,9 +711,15 @@ fi
 printf '%s\nimage_owner=%s\n' "$IMAGE_ID" "$image_owner" >>"$OUT/manifest.txt"
 
 if [ "$cpu_matrix" = 1 ]; then
+    rates='1000 300 100 50'
+    profiles='vless 1x1 1x2 2x1 2x2 3x2'
+    if [ "$direct" = 1 ]; then
+        rates='1000 300 100'
+        profiles=direct
+    fi
     for round in 1 2 3; do
-        for mbps in 1000 300 100 50; do
-            for profile in vless 1x1 1x2 2x1 2x2 3x2; do
+        for mbps in $rates; do
+            for profile in $profiles; do
                 echo "CPU: round $round, $mbps Mbps, $profile"
                 run_micro "$profile-$mbps-$round"
             done

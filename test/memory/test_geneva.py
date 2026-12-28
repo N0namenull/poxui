@@ -2,11 +2,23 @@
 import unittest
 
 import cpu_matrix
+import direct_geneva
 import geneva
 from micro import MicroError
 
 
 class GenevaGateTests(unittest.TestCase):
+    def test_bulk_requires_two_slots_and_no_fallback(self):
+        before = {'decisions': {'geneva': 1, 'vpn': 2}}
+        after = {'active_slots': 2, 'jobs': [], 'decisions': {'geneva': 9, 'vpn': 2}}
+        counts = [48, 48, 0, 0, 0]
+        direct_geneva.verify_route(before, after, counts, 8)
+        for changes, packets in [({'active_slots': 1}, counts),
+                                 ({'decisions': {'geneva': 8, 'vpn': 3}}, counts),
+                                 ({}, [96, 0, 0, 0, 0]), ({}, [48, 48, 1, 0, 0])]:
+            with self.assertRaises(MicroError):
+                direct_geneva.verify_route(before, {**after, **changes}, packets, 8)
+
     def test_cpu_uses_two_core_quota_and_verified_payload(self):
         def row(t, usage, ticks):
             return {'time': t, 'cpu': {'usage_usec': usage, 'nr_throttled': 0},

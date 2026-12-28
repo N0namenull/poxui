@@ -1,5 +1,11 @@
 name: Geneva CPU comparison
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      direct:
+        description: Measure verified HTTPS downloads and uploads over two Geneva runtime slots
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -30,11 +36,16 @@ jobs:
           sudo test -r /proc/net/netfilter/nfnetlink_queue
           lscpu
           make web
-      - name: Compare VLESS and Geneva on the same runner
+      - name: Measure router CPU and throughput
         env:
           DOCKER_CONFIG: ${{ runner.temp }}/poxui-docker
+          DIRECT: ${{ inputs.direct }}
         run: |
-          sh test/memory/run.sh --cpu-matrix
+          if [ "$DIRECT" = true ]; then
+            sh test/memory/run.sh --direct-geneva
+          else
+            sh test/memory/run.sh --cpu-matrix
+          fi
           python3 test/memory/cpu_summary.py .agents-work/memory-regression/*/results/geneva >> "$GITHUB_STEP_SUMMARY"
       - name: Preserve measurements
         if: always()
