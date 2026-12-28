@@ -8,6 +8,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"strconv"
+	"syscall"
 	"time"
 
 	"github.com/n0namenull/poxui/internal/compile"
@@ -394,9 +395,22 @@ func (d *Daemon) applyProtectedLocked(ctx context.Context, cfg *model.Config, to
 		dnsFrontendChanged(d.dnsPolicy.DNS, cfg.DNS) || dnsGroupsChanged(d.dnsPolicy.Groups, cfg.Groups) ||
 		!reflect.DeepEqual(dnsRouterVPNs(d.dnsPolicy, d.dnsPolicy.DNS), dnsRouterVPNs(cfg, cfg.DNS)) ||
 		(cfg.DNS.Route == "connection" && dnsOutboundPrefix(d.dnsPolicy, cfg.DNS.Connection) != dnsOutboundPrefix(cfg, cfg.DNS.Connection)) {
+		replacing := d.dns != nil && d.dnsPolicy.DNS.Listen == cfg.DNS.Listen
 		d.closeDNSLocked()
 		phase = timing.begin("DNS listener")
 		err := d.startDNS(topology.PrimaryIfIndex)
+		// A concurrent firewall fork can retain the old sockets until exec
+		// even after both serving loops exit. Give only our previous endpoint
+		// a short handoff window, with DNS admission still suspended.
+		for delay := 5 * time.Millisecond; replacing && delay <= 40*time.Millisecond &&
+			errors.Is(err, syscall.EADDRINUSE) && !errors.Is(err, errScopedDNSListener); delay *= 2 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(delay):
+				err = d.startDNS(topology.PrimaryIfIndex)
+			}
+		}
 		timing.end("DNS listener", phase, err == nil)
 		if err != nil {
 			return atConfigStage(fmt.Errorf("DNS: %w", err), "DNS listener")
