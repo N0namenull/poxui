@@ -83,5 +83,7 @@ export const api = {
   // Runtime control of the Geneva module; does not touch the draft.
   genevaPause: () => request<{ ok: boolean }>('POST', '/api/geneva/pause', {}),
   genevaResume: () => request<{ ok: boolean }>('POST', '/api/geneva/resume', {}),
+  genevaStrategyDelete: (id: string) => request<{ ok: boolean }>('POST', '/api/geneva/strategies/delete', { id }),
+  genevaStrategiesClear: () => request<{ ok: boolean }>('POST', '/api/geneva/strategies/clear', {}),
   stats: (series = false) => request<StatsSnapshot>('GET', `/api/stats${series ? '?series=1' : ''}`),
 }

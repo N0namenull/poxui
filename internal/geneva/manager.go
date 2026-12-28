@@ -15,6 +15,7 @@ import (
 type Policy struct {
 	FWMark            uint32
 	Workers           int
+	Processes         int
 	Timeout, Cooldown time.Duration
 	Valid             func(Key) bool
 	VPN               vpnDial
@@ -36,32 +37,41 @@ type session struct {
 	cancel context.CancelFunc
 }
 
-// Manager serializes CLI jobs. Routing holds mu only for bounded state changes;
-// the dispatcher owns process creation, retirement and firewall changes.
+type searchJob struct {
+	key     Key
+	cancel  context.CancelFunc
+	until   time.Time
+	workers int
+}
+
+// The dispatcher owns lane allocation and joins all lanes before firewall teardown.
+// slotMu protects runtime assignments across probes; never acquire it under mu.
 type Manager struct {
 	detector
-	mu                         sync.Mutex
-	firewall                   Firewall
-	packets                    func(int) (uint64, error)
-	wake                       chan struct{}
-	done                       chan struct{}
-	generation                 uint64
-	policy                     *session
-	entries                    map[Key]*record
-	queue                      []Key
-	current                    Key
-	abort                      context.CancelFunc
-	until, hold                time.Time
-	state, reason, unavailable string
-	workers                    int
-	paused, checking, ready    bool
-	cli                        *runtimeCLI
-	slots                      [2]*slot
-	health                     health
-	budget                     budget
-	load                       pressure
-	rejected                   uint64
-	decisions                  Decisions
+	mu                      sync.Mutex
+	firewall                Firewall
+	packets                 func(int) (uint64, error)
+	wake                    chan struct{}
+	done                    chan struct{}
+	generation              uint64
+	policy                  *session
+	entries                 map[Key]*record
+	queue                   []Key
+	jobs                    [3]*searchJob
+	running                 sync.WaitGroup
+	slotMu                  sync.RWMutex
+	history                 strategyHistory
+	reused                  uint64
+	hold                    time.Time
+	reason, unavailable     string
+	paused, checking, ready bool
+	cli                     *runtimeCLI
+	slots                   [2]*slot
+	health                  health
+	budget                  budget
+	load                    pressure
+	rejected                uint64
+	decisions               Decisions
 }
 
 func New(f Firewall, packets func(int) (uint64, error)) *Manager {
@@ -76,9 +86,14 @@ func (m *Manager) notify() {
 	}
 }
 func (m *Manager) cancelLocked() {
-	if m.abort != nil {
-		m.abort()
+	for _, j := range m.jobs {
+		if j != nil {
+			j.cancel()
+		}
 	}
+	m.clearQueue()
+}
+func (m *Manager) clearQueue() {
 	for _, k := range m.queue {
 		if r := m.entries[k]; r != nil && r.state == suspected {
 			delete(m.entries, k)
@@ -105,6 +120,9 @@ func (m *Manager) fenceLocked() {
 }
 func runtimeWorkers() int { return min(2, runtime.NumCPU()) }
 func (m *Manager) Activate(p Policy) {
+	if p.Processes == 0 {
+		p.Processes = 2
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.policy != nil {
@@ -112,6 +130,7 @@ func (m *Manager) Activate(p Policy) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	m.policy = &session{p, ctx, cancel}
+	m.budget.parallel = p.Processes == 3 && p.VPN != nil
 	m.entries = make(map[Key]*record)
 	m.unavailable = "binary"
 	m.notify()
@@ -148,8 +167,8 @@ func (m *Manager) recordResult(k Key, gen uint64, v outcome) {
 		m.health.add(k, now)
 		if r := m.entries[k]; r != nil && r.state == suspected {
 			delete(m.entries, k)
-			if m.current == k && m.abort != nil {
-				m.abort()
+			if j := m.busy(k); j != nil && j.key == k {
+				j.cancel()
 			}
 			if i := slices.Index(m.queue, k); i >= 0 {
 				m.queue = slices.Delete(m.queue, i, i+1)
@@ -161,15 +180,29 @@ func (m *Manager) recordResult(k Key, gen uint64, v outcome) {
 		m.enqueue(k, now)
 	}
 }
+func (m *Manager) busy(k Key) *searchJob {
+	for _, j := range m.jobs {
+		if j != nil && j.key.name() == k.name() {
+			return j
+		}
+	}
+	return nil
+}
+func (m *Manager) capacity() int {
+	if m.policy == nil || m.policy.VPN == nil || m.load.cpu >= 65 || m.load.last.Available < 80<<20 || m.load.last.RSS+m.load.last.Children >= 80<<20 {
+		return 1
+	}
+	return min(len(m.jobs), m.policy.Processes)
+}
 func (m *Manager) enqueue(k Key, now time.Time) {
-	if m.paused || now.Before(m.hold) || m.budget.blocked(k, now) || k == m.current || slices.Contains(m.queue, k) {
+	if m.paused || now.Before(m.hold) || m.budget.blocked(k, now) || m.busy(k) != nil || slices.ContainsFunc(m.queue, func(q Key) bool { return q.name() == k.name() }) {
 		return
 	}
 	r := m.entries[k]
 	if r != nil && now.Before(r.expires) && r.state != reachable {
 		return
 	}
-	if len(m.queue) >= 8 {
+	if len(m.queue) >= 32 {
 		m.rejected++
 		return
 	}
@@ -177,7 +210,7 @@ func (m *Manager) enqueue(k Key, now time.Time) {
 		var victim Key
 		var oldest time.Time
 		for key, v := range m.entries {
-			if key == m.current || slices.Contains(m.queue, key) {
+			if m.busy(key) != nil || slices.Contains(m.queue, key) {
 				continue
 			}
 			if !v.expires.After(now) {

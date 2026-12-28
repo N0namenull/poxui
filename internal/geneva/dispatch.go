@@ -12,6 +12,10 @@ import (
 // Run owns one dispatcher and one sampler. No job spawns another job.
 func (m *Manager) Run(ctx context.Context) {
 	defer close(m.done)
+	historyCtx, finishHistory := context.WithCancel(context.Background())
+	flushed := make(chan struct{})
+	go func() { defer close(flushed); m.history.run(historyCtx) }()
+	defer func() { finishHistory(); <-flushed }()
 	dispatchDone := make(chan struct{})
 	go func() { defer close(dispatchDone); m.dispatch(ctx) }()
 	tick := time.NewTicker(time.Second)
@@ -77,6 +81,14 @@ func (m *Manager) dispatch(ctx context.Context) {
 	var c *runtimeCLI
 	installed := false
 	cleanup := func() {
+		m.mu.Lock()
+		for _, j := range m.jobs {
+			if j != nil {
+				j.cancel()
+			}
+		}
+		m.mu.Unlock()
+		m.running.Wait()
 		for i := range m.slots {
 			m.retire(i)
 		}
@@ -132,7 +144,7 @@ func (m *Manager) dispatch(ctx context.Context) {
 				if len(payload) == 0 {
 					reason = "platform"
 				}
-			} else if m.firewall == nil || p.FWMark&0x33000000 != 0 {
+			} else if m.firewall == nil || p.FWMark&0x37000000 != 0 {
 				reason = "firewall"
 			} else if !installed || m.firewall.CheckGeneva() != nil {
 				if installed {
@@ -156,7 +168,10 @@ func (m *Manager) dispatch(ctx context.Context) {
 			}
 			m.mu.Unlock()
 		}
-		m.reap(time.Now())
+		if m.slotMu.TryLock() {
+			m.reap(time.Now())
+			m.slotMu.Unlock()
+		}
 		m.next(p, c)
 	}
 }
@@ -168,9 +183,20 @@ func (m *Manager) next(p *session, c *runtimeCLI) {
 	}
 	now := time.Now()
 	if reason := m.load.admission(); reason != "" {
-		m.cancelLocked()
+		m.clearQueue()
 		m.reason = reason
 		m.hold = now.Add(time.Minute)
+		m.mu.Unlock()
+		return
+	}
+	lane := slices.Index(m.jobs[:], nil)
+	active := 0
+	for _, j := range m.jobs {
+		if j != nil {
+			active++
+		}
+	}
+	if active >= m.capacity() {
 		m.mu.Unlock()
 		return
 	}
@@ -194,30 +220,31 @@ func (m *Manager) next(p *session, c *runtimeCLI) {
 		m.reason = "budget"
 		m.hold = m.budget.nextCheck(now)
 		m.rejected += uint64(len(m.queue) + 1)
-		m.cancelLocked()
+		m.clearQueue()
 		m.mu.Unlock()
 		return
 	}
 	job, cancel := context.WithCancel(p.ctx)
-	m.current = k
-	m.abort = cancel
-	m.state = "checking"
+	j := &searchJob{key: k, cancel: cancel, until: now.Add(15 * time.Second)}
+	m.jobs[lane] = j
 	m.reason = ""
-	m.until = now.Add(15 * time.Second)
 	h := m.health
 	m.mu.Unlock()
+	m.running.Go(func() { m.execute(job, p, c, lane, j, r, h) })
+}
+
+func (m *Manager) execute(job context.Context, p *session, c *runtimeCLI, lane int, j *searchJob, r *record, h health) {
+	k := j.key
+	now := time.Now()
 	defer func() {
-		cancel()
+		j.cancel()
 		m.mu.Lock()
 		if m.entries[k] == r && r.state == suspected {
 			delete(m.entries, k)
 		}
-		m.current = Key{}
-		m.abort = nil
-		m.state = ""
-		m.workers = 0
-		m.until = time.Time{}
+		m.jobs[lane] = nil
 		m.mu.Unlock()
+		m.notify()
 	}()
 	control, healthy := h.controls(k, now, p.Valid)
 	diagnostic, end := context.WithTimeout(job, 15*time.Second)
@@ -261,29 +288,36 @@ func (m *Manager) next(p *session, c *runtimeCLI) {
 		m.mu.Unlock()
 		return
 	}
-	m.state = "searching"
-	m.until = now.Add(duration)
+	j.until = now.Add(duration)
 	search, stop := context.WithTimeout(job, duration)
 	workers := min(p.Workers, runtimeWorkers())
 	if limited {
 		workers = 1
 	}
-	m.workers = workers
-	var active []string
-	for _, s := range m.slots {
-		if s.alive() {
-			active = append(active, s.strategy)
-		}
-	}
+	j.workers = workers
 	m.mu.Unlock()
-	strategy, err := c.search(search, k, workers, limited, active, p.Valid)
-	index := -1
-	if err == nil {
-		index, err = m.confirm(search, p, c, k, strategy)
+	defer stop()
+	// Hold a shared lease across live probes; replacements are exclusive
+	// through publication so no second winner can steal a pending slot.
+	m.slotMu.RLock()
+	index, tried := m.tryActive(search, p, k)
+	reused := index >= 0
+	var strategy string
+	var err error
+	if reused {
+		defer m.slotMu.RUnlock()
+		strategy = m.slots[index].strategy
+	} else {
+		m.slotMu.RUnlock()
+		strategy, reused, err = c.search(search, k, workers, limited, lane, tried, &m.history, p.Valid)
+		if err == nil {
+			m.slotMu.Lock()
+			defer m.slotMu.Unlock()
+			index, err = m.confirm(search, p, c, k, strategy)
+		}
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	defer stop()
 	now = time.Now()
 	ok := err == nil && search.Err() == nil && m.policy == p && m.ready && p.Valid(k) && m.slots[index].alive()
 	m.budget.finish(k, now, p.Cooldown, ok)
@@ -291,6 +325,10 @@ func (m *Manager) next(p *session, c *runtimeCLI) {
 		return
 	}
 	if ok {
+		m.history.record(k, strategy, true)
+		if reused {
+			m.reused++
+		}
 		r.slot = index
 		r.expires = now.Add(30 * time.Minute)
 		return

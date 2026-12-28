@@ -13,6 +13,7 @@ import scenario
 
 MIB = 1024 * 1024
 WAN = Path(__file__).with_name('geneva_wan.py')
+RUNTIME_HOSTS = ('auto.example.test', 'second.example.test')
 
 
 def counters(path):
@@ -74,15 +75,26 @@ def sample(root, daemon):
 class GenevaFixture(micro.MicroFixture):
     def configuration(self):
         config, server = super().configuration()
-        config['geneva'] = {'enabled': True, 'workers': 2, 'timeout_seconds': 15}
+        config['geneva'] = {'enabled': True, 'processes': self.args.processes,
+                            'workers': self.args.workers, 'timeout_seconds': 15}
         config['groups'].append({'name': 'Geneva', 'target': 'geneva', 'entries': ['example.test']})
         self.handshake.mkdir(parents=True, exist_ok=True)
         self.execute(self.router, 'sysctl', '-w', 'net.netfilter.nf_conntrack_acct=1')
         self.execute(self.wan, sys.executable, WAN, 'cert', self.handshake)
         self.launch(self.wan, 'geneva-wan', sys.executable, WAN, 'serve', self.handshake)
         scenario.wait_for((self.handshake / 'ready').exists, 10, 'isolated WAN')
+        from geneva_wan import SECOND
+        self.ip(self.wan, 'addr', 'add', SECOND + '/32', 'dev', 'lo')
         self.execute(self.router, 'iptables', '-I', 'OUTPUT', '-d', micro.CONTROL, '-p', 'tcp',
                      '--dport', '443', '-m', 'mark', '--mark', '0', '-j', 'REJECT', '--reject-with', 'tcp-reset')
+        # The second name lives on its own WAN IP. Its direct path fails, and
+        # the first slot's mark fails there too, so its probe must find a
+        # different strategy and fill the second slot.
+        # choose() allocates slot 321 first. Leave 320 usable for confirmation.
+        for mark in ('0', '0x11000000'):
+            self.execute(self.router, 'iptables', '-I', 'OUTPUT', '-d', SECOND, '-p', 'tcp',
+                         '--dport', '443', '-m', 'mark', '--mark', mark, '-j', 'REJECT',
+                         '--reject-with', 'tcp-reset')
         return config, server
 
     def status(self):
@@ -132,14 +144,20 @@ class GenevaFixture(micro.MicroFixture):
         self.fetch('auto.example.test')
         scenario.wait_for(lambda: self.status()['active_slots'] == 1 and self.status()['state'] == 'idle',
                           25, 'confirmed runtime slot')
+        self.fetch('second.example.test')
+        scenario.wait_for(lambda: self.status()['active_slots'] == 2 and self.status()['state'] == 'idle',
+                          40, 'second confirmed runtime slot')
         self.evidence['before'] = self.queue_counts()
-        self.fetch('slow.example.test')
+        self.evidence.update(processes=self.args.processes, workers=self.args.workers)
+        for lane in range(self.args.processes):
+            self.fetch(f'slow{lane}.example.test')
         self.end_load = threading.Event()
 
         def traffic():
             try:
                 while not self.end_load.is_set():
-                    self.fetch('auto.example.test')
+                    for host in RUNTIME_HOSTS:
+                        self.fetch(host)
                     self.status()
                     self.end_load.wait(.4)
             except Exception as exc:
@@ -159,21 +177,24 @@ class GenevaFixture(micro.MicroFixture):
 
 def check_load(ev):
     start, end = ev['load_start'], ev['load_end']
+    n = ev['processes']
     overlap = [row['time'] for row in ev['samples'] if start <= row['time'] <= end and
-               any(p['role'] == 'run' for p in row['processes']) and
-               any(p['role'] in ('eval', 'evolve') for p in row['processes'])]
-    if not any(p['host'] == 'auto.example.test' and p['bytes'] == 65536 and
-               any(abs(t - p['time']) <= .2 for t in overlap) for p in ev['probes']):
-        raise micro.MicroError('no verified concurrent Geneva runtime and search traffic')
+               sum(p['role'] == 'run' for p in row['processes']) == 2 and
+               sum(p['role'] in ('eval', 'evolve') for p in row['processes']) == n]
+    for host in RUNTIME_HOSTS:
+        if not any(p['host'] == host and p['bytes'] == 65536 and
+                   any(abs(t - p['time']) <= .2 for t in overlap) for p in ev['probes']):
+            raise micro.MicroError('no verified concurrent runtime and search traffic: ' + host)
     before, after = ev['before'], ev['after']
-    if len(before) != 3 or len(after) != 3 or sum(after[:2]) <= sum(before[:2]) or after[2] <= before[2]:
+    if len(before) != 5 or len(after) != 5 or any(after[i] <= before[i] for i in range(2 + n)):
         raise micro.MicroError('missing runtime or search queue traffic')
     last = ev['api'][-1]['status']
-    if last['decisions']['geneva'] < 1 or last['detection']['confirmed'] < 2 or last['active_slots'] != 1:
-        raise micro.MicroError('Geneva fallback cannot certify a working slot')
-    if not any(start <= r['time'] <= end and r['status']['state'] == 'searching' and
-               r['status']['effective_workers'] == 2 for r in ev['api']):
-        raise micro.MicroError('missing two-worker search')
+    if (last['decisions']['geneva'] < 2 or last['detection']['confirmed'] < 2 + n or
+            last['active_slots'] != 2 or len(last['strategies']) < 2):
+        raise micro.MicroError('Geneva fallback cannot certify two working slots')
+    if not any(start <= r['time'] <= end and r['status']['active_searches'] == n and
+               r['status']['effective_workers'] == ev['workers'] for r in ev['api']):
+        raise micro.MicroError('missing configured-worker search')
 
 
 def observe(fixture, result, phase):
@@ -222,6 +243,8 @@ def main():
     for key in ('binary', 'server', 'output', 'router-id', 'handshake', 'geo-mode', 'geo-size'):
         parser.add_argument('--' + key, required=True)
     parser.add_argument('--router-pid', type=int, required=True)
+    parser.add_argument('--processes', type=int, default=2, choices=(1, 2, 3))
+    parser.add_argument('--workers', type=int, default=1, choices=(1, 2))
     parser.set_defaults(scenario='vless', geo_matrix=False)
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     protocol.run(parser.parse_args(), micro.new_result(), GenevaFixture, micro.check_sample,

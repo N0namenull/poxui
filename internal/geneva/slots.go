@@ -8,7 +8,7 @@ import (
 
 var errCapacity = errors.New("no free Geneva slot")
 
-// Only the dispatcher retires slots. A mark cannot be reused until every
+// Retirement is exclusive. A mark cannot be reused until every
 // in-flight dial and child process from the previous assignment has exited.
 func (m *Manager) retire(i int) {
 	m.mu.Lock()
@@ -78,6 +78,32 @@ func (m *Manager) choose(strategy string) (index int, reuse bool) {
 	}
 	return index, false
 }
+func (m *Manager) tryActive(ctx context.Context, p *session, k Key) (int, []string) {
+	var tried []string
+	for i, s := range m.slots {
+		if !s.alive() || ctx.Err() != nil {
+			continue
+		}
+		tried = append(tried, s.strategy)
+		if m.verifySlot(ctx, p, k, i) {
+			return i, tried
+		}
+		if ctx.Err() == nil && s.alive() && p.Valid(k) {
+			m.history.record(k, s.strategy, false)
+		}
+	}
+	return -1, tried
+}
+
+func (m *Manager) verifySlot(ctx context.Context, p *session, k Key, i int) bool {
+	before, err := m.packets(i)
+	if err != nil || probe(ctx, k, p.Valid, nil, slotMark(i), 0) != success {
+		return false
+	}
+	after, err := m.packets(i)
+	return err == nil && after > before && m.slots[i].alive()
+}
+
 func (m *Manager) confirm(ctx context.Context, p *session, c *runtimeCLI, k Key, strategy string) (int, error) {
 	if ctx.Err() != nil || !p.Valid(k) {
 		return -1, context.Canceled
@@ -96,12 +122,8 @@ func (m *Manager) confirm(ctx context.Context, p *session, c *runtimeCLI, k Key,
 		m.slots[i] = s
 		m.mu.Unlock()
 	}
-	before, err := m.packets(i)
-	if err == nil && probe(ctx, k, p.Valid, nil, slotMark(i), 0) == success {
-		after, err := m.packets(i)
-		if err == nil && after != before {
-			return i, nil
-		}
+	if m.verifySlot(ctx, p, k, i) {
+		return i, nil
 	}
 	if !reuse {
 		m.retire(i)

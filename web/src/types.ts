@@ -139,7 +139,9 @@ export type RoutingSource = 'ndms' | 'manual' | 'network'
 // reserves the geneva/vpn-only/direct-only group targets.
 export interface GenevaConfig {
   enabled: boolean
-  // 1–2 worker processes; 1 by default.
+  // Geneva run processes, 1–3; 2 by default.
+  processes?: number
+  // Workers per process, 1–2; 1 by default.
   workers?: number
   // 5–60 seconds per check; 30 by default.
   timeout_seconds?: number
@@ -209,12 +211,34 @@ export interface BuildIdentity {
   dirty?: boolean
 }
 
+// One evaluated strategy kept in the history table.
+export interface GenevaStrategy {
+  id: string
+  strategy: string
+  domains: number
+  successes: number
+  failures: number
+  // Unix seconds; 0 when never successful.
+  last_success: number
+  http: boolean
+  https: boolean
+  rating: number
+}
+
 // Geneva runtime state reported by the daemon (absent in older builds).
 export interface GenevaStatus {
   state: 'disabled' | 'unavailable' | 'idle' | 'checking' | 'searching' | 'paused' | 'cooldown'
   reason: 'none' | 'platform' | 'binary' | 'firewall' | 'memory' | 'cpu' | 'budget' | 'timeout' | 'failed' | 'capacity' | 'stopped'
+  processes: number
+  // Processes actually used after the capability cap.
+  effective_processes: number
   workers: number
   effective_workers: number
+  active_searches: number
+  jobs: { host: string; port: number; state: 'checking' | 'searching'; workers: number }[]
+  // Confirmed reuse from a live slot or saved history.
+  reused: number
+  strategies: GenevaStrategy[]
   queued: number
   active_slots: number
   retry_after_seconds: number

@@ -7,6 +7,7 @@ import (
 )
 
 type attempt struct {
+	key      hostPort
 	at       time.Time
 	duration time.Duration
 }
@@ -22,6 +23,7 @@ type penalty struct {
 	failures []time.Time
 }
 type budget struct {
+	parallel  bool
 	checks    []time.Time
 	searches  []attempt
 	penalties map[hostPort]penalty
@@ -33,14 +35,23 @@ func trimTimes(times []time.Time, cut time.Time) []time.Time {
 	}
 	return times
 }
+
+// The three-process profile allows filling two runtime slots plus three
+// searches. All profiles share the same 120-second and 24-check hourly caps.
+func (b *budget) burstLimit() int {
+	if b.parallel {
+		return 5
+	}
+	return 4
+}
 func (b *budget) nextCheck(now time.Time) time.Time {
 	b.checks = trimTimes(b.checks, now.Add(-time.Hour))
 	var until time.Time
 	if len(b.checks) >= 24 {
 		until = b.checks[0].Add(time.Hour)
 	}
-	if burst := trimTimes(b.checks, now.Add(-time.Minute)); len(burst) >= 4 {
-		if retry := burst[0].Add(time.Minute); retry.After(until) {
+	if burst := trimTimes(b.checks, now.Add(-time.Minute)); len(burst) >= b.burstLimit() {
+		if retry := burst[len(burst)-b.burstLimit()].Add(time.Minute); retry.After(until) {
 			until = retry
 		}
 	}
@@ -71,7 +82,7 @@ func (b *budget) start(k Key, now time.Time, timeout time.Duration, limited bool
 		}
 		left -= min(a.duration, a.at.Add(a.duration).Sub(hour))
 	}
-	if starts >= 4 || left <= 0 {
+	if starts >= b.burstLimit() || left <= 0 {
 		return 0
 	}
 	if b.penalties == nil {
@@ -88,12 +99,19 @@ func (b *budget) start(k Key, now time.Time, timeout time.Duration, limited bool
 		p.until = now.Add(24 * time.Hour)
 		b.penalties[k.name()] = p
 	}
-	b.searches = append(b.searches, attempt{at: now})
-	return min(left, timeout)
+	// Reserve the full allowance until this particular lane finishes.
+	duration := min(left, timeout)
+	b.searches = append(b.searches, attempt{at: now, key: k.name(), duration: duration})
+	return duration
 }
 func (b *budget) finish(k Key, now time.Time, cooldown time.Duration, ok bool) {
-	a := &b.searches[len(b.searches)-1]
-	a.duration = now.Sub(a.at)
+	for i := len(b.searches) - 1; i >= 0; i-- {
+		a := &b.searches[i]
+		if a.key == k.name() {
+			a.duration = now.Sub(a.at)
+			break
+		}
+	}
 	if ok {
 		return
 	}

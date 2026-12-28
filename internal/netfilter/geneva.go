@@ -18,11 +18,24 @@ var genevaJumps = [...]Jump{{"raw", "OUTPUT", "POXUI_GNV_RAW"}, {"mangle", "OUTP
 const genevaTCP = "-p tcp -m multiport --dports 80,443 -m mark --mark "
 const genevaWindow = " -m connbytes --connbytes 1:12 --connbytes-dir original --connbytes-mode packets -j NFQUEUE --queue-num "
 
+// Three isolated search lanes: marks 0x12000000/0x13000000/0x14000000,
+// queues 322/323/324, local probe ports 30000+128*lane..30127+128*lane.
+const genevaLanes = 3
+const genevaProbePorts = 128
+
+func genevaLaneRule(lane int) string {
+	return genevaTCP + fmt.Sprintf("0x%x", 0x12000000+uint64(lane)*0x01000000) +
+		fmt.Sprintf(" -m tcp --sport %d:%d", 30000+genevaProbePorts*lane, 30000+genevaProbePorts*lane+genevaProbePorts-1) +
+		genevaWindow + strconv.Itoa(322+lane)
+}
+
 var genevaRules = [...][]string{
 	{genevaTCP + "0x20000000 -j CT --notrack"},
 	{genevaTCP + "0x10000000" + genevaWindow + "320",
 		genevaTCP + "0x11000000" + genevaWindow + "321",
-		genevaTCP + "0x12000000 -m tcp --sport 30000:30127" + genevaWindow + "322"},
+		genevaLaneRule(0),
+		genevaLaneRule(1),
+		genevaLaneRule(2)},
 }
 
 // GenevaPlan is separate from the mandatory interception transaction.
@@ -57,7 +70,7 @@ func queueState(slot int) (uint64, bool, error) {
 		if err != nil {
 			return 0, false, err
 		}
-		if (slot < 0 && q >= 320 && q <= 322) || q == 320+slot && slot >= 0 {
+		if (slot < 0 && q >= 320 && q <= 321+genevaLanes) || q == 320+slot && slot >= 0 {
 			n, err := strconv.ParseUint(fields[7], 10, 64)
 			return n, true, err
 		}
@@ -93,7 +106,11 @@ func genevaPolicyConflict(rules string) bool {
 			if e1 != nil || e2 != nil || strings.Contains(line, " not ") {
 				return true
 			}
-			for _, mark := range [...]uint64{0x10000000, 0x11000000, 0x12000000, 0x20000000} {
+			if 0x20000000&m == v&m {
+				return true
+			}
+			for i := range 2 + genevaLanes {
+				mark := 0x10000000 + uint64(i)*0x01000000
 				if mark&m == v&m {
 					return true
 				}
@@ -121,7 +138,7 @@ func checkGenevaPorts(path string) error {
 		if err != nil {
 			return err
 		}
-		if n >= 30000 && n <= 30127 && fields[3] != "06" {
+		if n >= 30000 && n < 30000+genevaProbePorts*genevaLanes && fields[3] != "06" {
 			return errors.New("Geneva probe port in use")
 		}
 	}

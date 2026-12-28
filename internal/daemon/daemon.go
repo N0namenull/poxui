@@ -237,6 +237,9 @@ func New(opt Options) *Daemon {
 	d.stats.OnRoute = d.onRoute
 	d.eng.Tracker = d.stats
 	d.geneva = geneva.New(opt.Firewall, netfilter.GenevaPackets)
+	if opt.ConfigPath != "" {
+		d.geneva.SetHistoryPath(filepath.Join(filepath.Dir(opt.ConfigPath), "geneva-history.json"))
+	}
 	d.eng.Geneva = d.geneva
 	d.eng.LogOutput = opt.SingBoxLog
 	return d

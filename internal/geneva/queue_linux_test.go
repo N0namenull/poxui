@@ -62,7 +62,7 @@ func TestGenevaExternalQueue(t *testing.T) {
 	}
 	key := Key{"target.test", netip.MustParseAddrPort("127.0.0.1:80")}
 	valid := func(k Key) bool { return k == key }
-	strategy, err := c.search(ctx, key, 2, false, nil, valid)
+	strategy, _, err := c.search(ctx, key, 2, false, 0, nil, &strategyHistory{}, valid)
 	if err != nil {
 		t.Fatal(err)
 	}

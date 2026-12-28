@@ -8,6 +8,7 @@ import (
 // Geneva is opt-in. A nil section keeps legacy connection identifiers intact.
 type Geneva struct {
 	Enabled         bool         `json:"enabled" yaml:"enabled"`
+	Processes       *GenevaLimit `json:"processes,omitempty" yaml:"processes,omitempty"`
 	Workers         *GenevaLimit `json:"workers,omitempty" yaml:"workers,omitempty"`
 	TimeoutSeconds  *GenevaLimit `json:"timeout_seconds,omitempty" yaml:"timeout_seconds,omitempty"`
 	CooldownMinutes *GenevaLimit `json:"cooldown_minutes,omitempty" yaml:"cooldown_minutes,omitempty"`
@@ -36,7 +37,7 @@ func (g *Geneva) validate(add func(string, ...any)) {
 		name     string
 		n        *GenevaLimit
 		min, max GenevaLimit
-	}{{"workers", g.Workers, 1, 2}, {"timeout_seconds", g.TimeoutSeconds, 5, 60}, {"cooldown_minutes", g.CooldownMinutes, 5, 1440}} {
+	}{{"processes", g.Processes, 1, 3}, {"workers", g.Workers, 1, 2}, {"timeout_seconds", g.TimeoutSeconds, 5, 60}, {"cooldown_minutes", g.CooldownMinutes, 5, 1440}} {
 		if v.n != nil && (*v.n < v.min || *v.n > v.max) {
 			add("geneva.%s: expected %d..%d", v.name, v.min, v.max)
 		}

@@ -8,23 +8,39 @@ type Decisions struct {
 	Block  uint64 `json:"block"`
 	Geneva uint64 `json:"geneva"`
 }
+type JobStatus struct {
+	Host    string `json:"host"`
+	Port    uint16 `json:"port"`
+	State   string `json:"state"`
+	Workers int    `json:"workers"`
+}
+
+func (m *Manager) SetHistoryPath(path string)     { m.history.init(path) }
+func (m *Manager) RemoveStrategy(id string) error { return m.history.remove(id) }
+
 type Status struct {
-	State     string         `json:"state"`
-	Reason    string         `json:"reason"`
-	Workers   int            `json:"workers"`
-	Effective int            `json:"effective_workers"`
-	Queued    int            `json:"queued"`
-	Slots     int            `json:"active_slots"`
-	Retry     int            `json:"retry_after_seconds"`
-	Remaining int            `json:"remaining_seconds"`
-	RSS       uint64         `json:"child_rss_bytes"`
-	Decisions Decisions      `json:"decisions"`
-	Rejected  uint64         `json:"rejected"`
-	Detection map[string]int `json:"detection"`
+	Processes  int            `json:"processes"`
+	Capacity   int            `json:"effective_processes"`
+	Searches   int            `json:"active_searches"`
+	Jobs       []JobStatus    `json:"jobs"`
+	Reused     uint64         `json:"reused"`
+	Strategies []StrategyStat `json:"strategies"`
+	State      string         `json:"state"`
+	Reason     string         `json:"reason"`
+	Workers    int            `json:"workers"`
+	Effective  int            `json:"effective_workers"`
+	Queued     int            `json:"queued"`
+	Slots      int            `json:"active_slots"`
+	Retry      int            `json:"retry_after_seconds"`
+	Remaining  int            `json:"remaining_seconds"`
+	RSS        uint64         `json:"child_rss_bytes"`
+	Decisions  Decisions      `json:"decisions"`
+	Rejected   uint64         `json:"rejected"`
+	Detection  map[string]int `json:"detection"`
 }
 
 func EmptyStatus() Status {
-	return Status{State: "disabled", Reason: "none", Workers: 1, Detection: map[string]int{confirmed: 0, suspected: 0, probable: 0, inconclusive: 0, reachable: 0}}
+	return Status{State: "disabled", Reason: "none", Processes: 2, Workers: 1, Jobs: []JobStatus{}, Strategies: []StrategyStat{}, Detection: map[string]int{confirmed: 0, suspected: 0, probable: 0, inconclusive: 0, reachable: 0}}
 }
 func seconds(until, now time.Time) int {
 	return max(0, int((until.Sub(now)+time.Second-1)/time.Second))
@@ -34,8 +50,12 @@ func (m *Manager) Status() Status {
 	if m == nil {
 		return st
 	}
+	if saved := m.history.snapshot(); len(saved) != 0 {
+		st.Strategies = saved
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	st.Reused = m.reused
 	p := m.policy
 	if p == nil {
 		return st
@@ -44,14 +64,28 @@ func (m *Manager) Status() Status {
 	st.State = "idle"
 	st.Workers = p.Workers
 	st.Effective = min(p.Workers, runtimeWorkers())
-	if m.workers > 0 {
-		st.Effective = m.workers
+	st.Processes = p.Processes
+	st.Capacity = m.capacity()
+	if p.VPN == nil {
+		st.Effective = 1
+	}
+	for _, j := range m.jobs {
+		if j == nil {
+			continue
+		}
+		state := "checking"
+		if j.workers > 0 {
+			state = "searching"
+			st.Searches++
+			st.Effective = j.workers
+		}
+		st.Jobs = append(st.Jobs, JobStatus{j.key.Host, j.key.Addr.Port(), state, j.workers})
+		st.Remaining = max(st.Remaining, seconds(j.until, now))
 	}
 	st.RSS = m.load.last.Children
 	st.Decisions = m.decisions
 	st.Queued = len(m.queue)
 	st.Rejected = m.rejected
-	st.Remaining = seconds(m.until, now)
 	st.Retry = seconds(m.hold, now)
 	for _, r := range m.entries {
 		if r.expires.IsZero() || r.expires.After(now) {
@@ -73,8 +107,10 @@ func (m *Manager) Status() Status {
 	case m.paused:
 		st.State = "paused"
 		st.Reason = "stopped"
-	case m.state != "":
-		st.State = m.state
+	case st.Searches > 0:
+		st.State = "searching"
+	case len(st.Jobs) > 0:
+		st.State = "checking"
 	case m.unavailable != "":
 		st.State = "unavailable"
 		st.Reason = m.unavailable

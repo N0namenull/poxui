@@ -526,6 +526,8 @@ test('normalize keeps an older config without a Geneva section and preserves one
   assert.equal('geneva' in legacy, false)
   const withSection = normalize({ ...config(), geneva: { enabled: false } })
   assert.deepEqual(withSection.geneva, { enabled: false })
+  const tuning = { enabled: true, processes: 3, workers: 2 }
+  assert.deepEqual(normalize({ ...config(), geneva: tuning }).geneva, tuning)
 })
 
 test('only groups offer Geneva and legacy IDs remain connection targets', () => {

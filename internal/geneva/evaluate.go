@@ -14,6 +14,8 @@ import (
 )
 
 type evaluation struct {
+	lane                int
+	rejected            []string
 	mu                  sync.Mutex
 	group               sync.WaitGroup
 	seen                map[int]bool
@@ -28,11 +30,12 @@ type evaluation struct {
 // duplicate ids or reuse of a worker's source-port block while still active.
 func (e *evaluation) request(ctx context.Context, cancel context.CancelFunc, r event, in io.Writer) error {
 	worker := -1
-	switch r.Lports {
-	case "30000-30063":
-		worker = 0
-	case "30064-30127":
-		worker = 1
+	base := 30000 + 128*e.lane
+	for i := range e.workers {
+		if r.Lports == fmt.Sprintf("%d-%d", base+64*i, base+64*i+63) {
+			worker = i
+			break
+		}
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -49,7 +52,7 @@ func (e *evaluation) request(ctx context.Context, cancel context.CancelFunc, r e
 	e.group.Add(1)
 	go func() {
 		defer e.group.Done()
-		ok := e.test(ctx, 30000+64*worker)
+		ok := e.test(ctx, base+64*worker)
 		e.mu.Lock()
 		defer e.mu.Unlock()
 		e.busy[worker] = false
@@ -57,6 +60,9 @@ func (e *evaluation) request(ctx context.Context, cancel context.CancelFunc, r e
 		// concurrent worker must not turn that deliberate stop into EPIPE.
 		if e.verified || ctx.Err() != nil {
 			return
+		}
+		if !ok {
+			e.rejected = append(e.rejected, r.Strategy)
 		}
 		if ok && e.winner == "" {
 			e.winner = r.Strategy
@@ -72,7 +78,7 @@ func (e *evaluation) run(ctx context.Context, c *runtimeCLI, k Key, args []strin
 	defer cancel()
 	e.seen = make(map[int]bool)
 	e.completed = false
-	args = append(args, "--probe", "external", "--events", "-", "--ip", k.Addr.Addr().String(), "--port", strconv.Itoa(int(k.Addr.Port())), "--workers", strconv.Itoa(e.workers), "--local-ports", "30000", "--firewall", "none", "-q", "322", "--mark", "0x20000000", "--runs", "1")
+	args = append(args, "--probe", "external", "--events", "-", "--ip", k.Addr.Addr().String(), "--port", strconv.Itoa(int(k.Addr.Port())), "--workers", strconv.Itoa(e.workers), "--local-ports", strconv.Itoa(30000+128*e.lane), "--firewall", "none", "-q", strconv.Itoa(322+e.lane), "--mark", "0x20000000", "--runs", "1")
 	err := c.run(ctx, args, func(line []byte, in io.Writer) error {
 		if line[0] != '{' {
 			num, _, ok := bytes.Cut(line, []byte{'\t'})
@@ -142,42 +148,76 @@ func evolveArgs() []string {
 	return strings.Fields("evolve --no-baseline --no-canary --population 4 --generations 2 --elite-clones 1 --allowed-retries 2 --in-trees 0 --out-trees 1 --no-gas --top 1")
 }
 
-func (c *runtimeCLI) search(ctx context.Context, k Key, workers int, limited bool, active []string, valid func(Key) bool) (string, error) {
+func (c *runtimeCLI) search(ctx context.Context, k Key, workers int, limited bool, lane int, tried []string, history *strategyHistory, valid func(Key) bool) (string, bool, error) {
 	budget := 15
 	if limited {
 		budget = 3
 		workers = 1
 	}
-	e := evaluation{workers: workers, remaining: budget, test: func(ctx context.Context, base int) bool { return probe(ctx, k, valid, nil, probeMark, base) == success }}
+	e := evaluation{lane: lane, workers: workers, remaining: budget - len(tried), test: func(ctx context.Context, base int) bool {
+		return probe(ctx, k, valid, nil, probeMark+lane*0x1000000, base) == success
+	}}
+	// Run history as a separate phase: a library candidate must never
+	// preempt a known solution merely by completing on the other worker.
+	var saved []string
+	for _, s := range history.candidates(k.Addr.Port()) {
+		if !slices.Contains(tried, s) {
+			saved = append(saved, s)
+		}
+		if len(saved) >= min(4, e.remaining) {
+			break
+		}
+	}
+	if len(saved) > 0 {
+		winner, err := e.run(ctx, c, k, append([]string{"eval"}, saved...))
+		if ctx.Err() == nil && valid(k) {
+			for _, s := range e.rejected {
+				history.record(k, s, false)
+			}
+		}
+		if err != nil {
+			return "", false, err
+		}
+		if winner != "" {
+			checked, err := c.check(ctx, winner)
+			return checked, true, err
+		}
+		tried = append(tried, saved...)
+	}
+	if e.remaining == 0 {
+		return "", false, errors.New("no working strategy")
+	}
 	var library []struct {
 		Strategy string
 		Ext      bool
 		Server   bool `json:"server_side"`
 	}
 	if err := c.query(ctx, &library, "library", "--json", "--client-side", "--test", "tls"); err != nil {
-		return "", err
+		return "", false, err
 	}
+	var candidates []string
 	for _, v := range library {
-		if len(active) >= min(4, budget) {
+		if len(candidates) >= min(4, e.remaining) {
 			break
 		}
-		if !v.Ext && !v.Server && usable(v.Strategy) && !slices.Contains(active, v.Strategy) {
-			active = append(active, v.Strategy)
+		if !v.Ext && !v.Server && usable(v.Strategy) && !slices.Contains(tried, v.Strategy) && !slices.Contains(candidates, v.Strategy) {
+			candidates = append(candidates, v.Strategy)
 		}
 	}
 	var winner string
 	var err error
-	if len(active) != 0 {
-		winner, err = e.run(ctx, c, k, append([]string{"eval"}, active...))
+	if len(candidates) > 0 {
+		winner, err = e.run(ctx, c, k, append([]string{"eval"}, candidates...))
 	}
 	if err == nil && winner == "" && !limited && e.remaining > 0 && valid(k) {
 		winner, err = e.run(ctx, c, k, evolveArgs())
 	}
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if winner == "" {
-		return "", errors.New("no working strategy")
+		return "", false, errors.New("no working strategy")
 	}
-	return c.check(ctx, winner)
+	checked, err := c.check(ctx, winner)
+	return checked, false, err
 }

@@ -14,7 +14,10 @@ import time
 from http.server import BaseHTTPRequestHandler
 
 TARGET = '203.0.113.82'
-HEALTH = {'one.test': '192.0.2.81', 'two.test': '198.18.0.81'}
+SECOND = '203.0.113.83'
+# second.example.test lives on its own WAN IP so the second runtime slot and
+# its evaluation strategy are proven on a distinct address.
+HEALTH = {'one.test': '192.0.2.81', 'two.test': '198.18.0.81', 'second.example.test': SECOND}
 DATA = bytes(range(256)) * 256
 
 
@@ -60,9 +63,8 @@ class HTTP(BaseHTTPRequestHandler):
     def do_GET(self):
         host = self.headers['Host']
         print(json.dumps([self.path, host, self.client_address[0]]), flush=True)
-        if self.path == '/' and host == 'slow.example.test' and self.client_address[0] == '198.51.100.1':
+        if self.path == '/' and host.startswith('slow') and self.client_address[0] == '198.51.100.1':
             time.sleep(4)
-            return
         self.send_response(200)
         body = DATA if self.path == '/client' else b'probe'
         self.send_header('Content-Length', str(len(body)))

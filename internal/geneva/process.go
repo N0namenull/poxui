@@ -72,6 +72,7 @@ func (c *runtimeCLI) children() []int {
 	for p := range c.pids {
 		pids = append(pids, p)
 	}
+	slices.Sort(pids)
 	return pids
 }
 

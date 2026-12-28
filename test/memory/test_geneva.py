@@ -22,14 +22,17 @@ class GenevaGateTests(unittest.TestCase):
                 geneva.verify_sample({**row, **change})
 
     def test_load_requires_simultaneous_verified_traffic(self):
-        workers = [{'role': 'run'}, {'role': 'eval'}]
-        evidence = {'load_start': 1, 'load_end': 4, 'before': [0, 0, 1], 'after': [0, 2, 4],
+        workers = [{'role': 'run'}] * 2 + [{'role': 'eval'}] * 3
+        evidence = {'load_start': 1, 'load_end': 4, 'before': [1]*5, 'after': [2]*5,
+                    'workers': 2, 'processes': 3,
                     'samples': [{'time': t, 'processes': workers} for t in (2, 2.5, 3)],
-                    'probes': [{'time': 2.5, 'host': 'auto.example.test', 'bytes': 65536}],
-                    'api': [{'time': 2.5, 'status': {'state': 'searching', 'effective_workers': 2,
-                                        'decisions': {'geneva': 1}, 'detection': {'confirmed': 2}, 'active_slots': 1}}]}
+                    'probes': [{'time': 2.5, 'host': host, 'bytes': 65536} for host in geneva.RUNTIME_HOSTS],
+                    'api': [{'time': 2.5, 'status': {'active_searches': 3, 'effective_workers': 2,
+                             'decisions': {'geneva': 2}, 'detection': {'confirmed': 5},
+                             'active_slots': 2, 'strategies': ['a', 'b']}}]}
         geneva.check_load(evidence)
-        for change in ({'after': [0, 0, 2]}, {'after': [1, 0, 1]}, {'probes': []},
+        for change in ({'after': [1, 2, 2, 2, 2]}, {'after': [2, 2, 2, 2, 1]}, {'probes': []},
+                       {'samples': [{'time': 2.5, 'processes': workers[:-1]}]},
                        {'load_end': 2}, {'samples': [{'time': 2, 'processes': workers[:1]}]}):
             with self.subTest(change=change), self.assertRaises(MicroError):
                 geneva.check_load({**evidence, **change})

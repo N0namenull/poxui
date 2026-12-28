@@ -200,7 +200,7 @@ def no_queue():
 
 
 def verify():
-    with daemon('empty', []):
+    with daemon('empty', []) as proc:
         client('found.test', None, dns=True)
         client('healthy.test', 'direct')
         assert not any(row[0] == '/' for row in records())
@@ -215,6 +215,22 @@ def verify():
         before = packets()
         client('found.test', 'direct')
         assert packets() > before
+        # The next name must pass its own probe on the existing slot.
+        original = children(proc)
+        client('other.test', None)
+        wait(lambda: state()['reused'] == 1)
+        assert children(proc) == original and len(original) == 1
+        assert state()['strategies'][0]['domains'] == 2
+        client('other.test', 'direct')
+        # With no surviving runtime, history must win before library search.
+        os.kill(original.pop(), 9)
+        wait(lambda: state()['active_slots'] == 0)
+        client('saved.example.test', None)
+        wait(lambda: state()['reused'] == 2)
+        client('saved.example.test', 'direct')
+        assert state()['strategies'][0]['domains'] == 3
+        api('geneva/strategies/clear', {})
+        assert not state()['strategies']
         restrict('-D')
         before = state()['decisions']['geneva']
         client('healthy.test', 'direct')

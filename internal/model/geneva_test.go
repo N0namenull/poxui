@@ -6,12 +6,12 @@ import (
 )
 
 func TestGenevaValidation(t *testing.T) {
-	for _, s := range []string{"workers: 0", "workers: 3", "workers: 1.5", "timeout_seconds: 4", "timeout_seconds: 61", "cooldown_minutes: 4", "cooldown_minutes: 1441"} {
+	for _, s := range []string{"workers: 0", "workers: 3", "workers: 1.5", "processes: 0", "processes: 4", "processes: 2.5", "timeout_seconds: 4", "timeout_seconds: 61", "cooldown_minutes: 4", "cooldown_minutes: 1441"} {
 		if _, err := Parse([]byte("geneva: {" + s + "}")); err == nil {
 			t.Errorf("accepted %s", s)
 		}
 	}
-	for _, s := range []string{"workers: 1, timeout_seconds: 5, cooldown_minutes: 5", "workers: 2, timeout_seconds: 60, cooldown_minutes: 1440"} {
+	for _, s := range []string{"workers: 1, timeout_seconds: 5, cooldown_minutes: 5", "workers: 2, timeout_seconds: 60, cooldown_minutes: 1440", "processes: 1", "processes: 3"} {
 		if _, err := Parse([]byte("geneva: {" + s + "}")); err != nil {
 			t.Fatal(err)
 		}

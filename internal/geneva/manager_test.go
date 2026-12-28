@@ -35,7 +35,7 @@ func TestQueueIsolation(t *testing.T) {
 	for i := 0; i < 1000; i++ {
 		m.Decide(keyOf(i), false)
 	}
-	if m.Status().Queued != 8 || m.Status().Rejected != 992 || len(m.entries) > 128 {
+	if m.Status().Queued != 32 || m.Status().Rejected != 968 || len(m.entries) > 128 {
 		t.Fatal(m.Status())
 	}
 	if err := m.Pause(true); err != nil {

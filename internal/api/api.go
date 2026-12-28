@@ -102,6 +102,8 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /api/status", s.auth(s.status))
 	mux.Handle("POST /api/geneva/pause", s.auth(s.genevaControl(true)))
 	mux.Handle("POST /api/geneva/resume", s.auth(s.genevaControl(false)))
+	mux.Handle("POST /api/geneva/strategies/delete", s.auth(s.genevaStrategyDelete))
+	mux.Handle("POST /api/geneva/strategies/clear", s.auth(s.genevaStrategyDelete))
 	mux.Handle("GET /api/config", s.auth(s.getConfig))
 	mux.Handle("PUT /api/config", s.auth(s.putConfig))
 	mux.Handle("POST /api/config/validate", s.auth(s.validateConfig))
@@ -359,6 +361,40 @@ func (s *Server) genevaControl(paused bool) http.HandlerFunc {
 		}
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	}
+}
+
+// Only the explicit clear route accepts an empty object.
+func (s *Server) genevaStrategyDelete(w http.ResponseWriter, r *http.Request) {
+	if !requireBrowserJSON(w, r) {
+		return
+	}
+	if !s.tokenOK(r) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"code": "panel_token_required", "error": "panel token required"})
+		return
+	}
+	var id string
+	if r.URL.Path == "/api/geneva/strategies/clear" {
+		var body *struct{}
+		if decodeJSONRequest(w, r, 1024, &body) != nil || body == nil {
+			writeError(w, http.StatusBadRequest, "expected empty object")
+			return
+		}
+	} else {
+		var body struct {
+			ID string `json:"id"`
+		}
+		if decodeJSONRequest(w, r, 1024, &body) != nil || body.ID == "" || strings.ContainsAny(body.ID, " \t\r\n") {
+			writeError(w, http.StatusBadRequest, "invalid strategy id")
+			return
+		}
+		id = body.ID
+	}
+	control, ok := s.D.(interface{ RemoveGenevaStrategy(string) error })
+	if !ok || control.RemoveGenevaStrategy(id) != nil {
+		writeError(w, http.StatusServiceUnavailable, "Geneva unavailable")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 // stageGeoSnapshot accepts a raw GeoSite or GeoIP snapshot and stages it locally.

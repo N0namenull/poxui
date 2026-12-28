@@ -69,6 +69,37 @@ function rss(bytes: number): string {
 const canPause = computed(() => geneva.value && !['disabled', 'paused'].includes(geneva.value.state) && geneva.value.reason !== 'platform')
 const controlling = ref(false)
 
+// Strategy history actions; runtime only, never touches the draft.
+async function removeStrategy(id: string) {
+  if (controlling.value) return
+  controlling.value = true
+  try {
+    await api.genevaStrategyDelete(id)
+    message.success(t('monitor.strategyRemoved'))
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 503) message.error(t('monitor.genevaControlUnavailable'))
+    else message.error(t('monitor.strategyFailed', { error: String(e) }))
+  } finally {
+    controlling.value = false
+    void refresh().catch(() => {})
+  }
+}
+
+async function clearStrategies() {
+  if (controlling.value) return
+  controlling.value = true
+  try {
+    await api.genevaStrategiesClear()
+    message.success(t('monitor.strategyCleared'))
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 503) message.error(t('monitor.genevaControlUnavailable'))
+    else message.error(t('monitor.strategyFailed', { error: String(e) }))
+  } finally {
+    controlling.value = false
+    void refresh().catch(() => {})
+  }
+}
+
 // Runtime control only: never touches the draft or applies anything.
 async function control(action: 'pause' | 'resume') {
   if (controlling.value) return
@@ -133,16 +164,23 @@ async function control(action: 'pause' | 'resume') {
       <dl class="facts">
         <dt>{{ t('monitor.genevaState') }}</dt><dd>{{ stateLabel(geneva.state) }}</dd>
         <dt>{{ t('monitor.genevaReason') }}</dt><dd>{{ reasonLabel(geneva.reason) }}</dd>
+        <dt>{{ t('monitor.genevaProcesses') }}</dt>
+        <dd>{{ geneva.effective_processes }} / {{ geneva.processes }}</dd>
         <dt>{{ t('monitor.genevaWorkers') }}</dt>
         <dd>{{ geneva.effective_workers }} / {{ geneva.workers }}</dd>
+        <dt>{{ t('monitor.genevaSearches') }}</dt><dd>{{ geneva.active_searches }}</dd>
         <dt>{{ t('monitor.genevaQueued') }}</dt><dd>{{ geneva.queued }}</dd>
         <dt>{{ t('monitor.genevaSlots') }}</dt><dd>{{ geneva.active_slots }}</dd>
         <dt>{{ t('monitor.genevaRetryAfter') }}</dt><dd>{{ geneva.retry_after_seconds }} {{ t('monitor.secondsUnit') }}</dd>
+        <dt>{{ t('monitor.genevaReused') }}</dt><dd>{{ geneva.reused }}</dd>
         <dt>{{ t('monitor.genevaChildRss') }}</dt><dd>{{ rss(geneva.child_rss_bytes) }}</dd>
         <template v-if="geneva.remaining_seconds !== undefined">
           <dt>{{ t('monitor.genevaRemaining') }}</dt><dd>{{ geneva.remaining_seconds }} {{ t('monitor.secondsUnit') }}</dd>
         </template>
       </dl>
+      <ul v-if="geneva.jobs && geneva.jobs.length" class="jobs">
+        <li v-for="job in geneva.jobs" :key="`${job.host}:${job.port}`">{{ job.host }}:{{ job.port }} · {{ stateLabel(job.state) }}<span v-if="job.workers"> · {{ t('monitor.genevaWorkers') }}: {{ job.workers }}</span></li>
+      </ul>
       <h3>{{ t('monitor.genevaDetection') }}</h3>
       <ul class="detection">
         <li>{{ t('monitor.genevaSuspected') }}: {{ geneva.detection.suspected }}</li>
@@ -151,6 +189,36 @@ async function control(action: 'pause' | 'resume') {
         <li>{{ t('monitor.genevaInconclusive') }}: {{ geneva.detection.inconclusive }}</li>
       </ul>
       <p class="hint">{{ t('monitor.genevaDecisions') }}: {{ geneva.decisions.vpn }} / {{ geneva.decisions.block }} / {{ geneva.decisions.direct }} / {{ geneva.decisions.geneva }} · {{ t('monitor.genevaRejected') }}: {{ geneva.rejected }}</p>
+      <template v-if="geneva.strategies && geneva.strategies.length">
+        <h3>{{ t('monitor.genevaStrategies') }}</h3>
+        <div class="history-scroll">
+        <table class="strategies">
+          <thead>
+            <tr>
+              <th>{{ t('monitor.strategyName') }}</th>
+              <th>{{ t('monitor.strategyDomains') }}</th>
+              <th>{{ t('monitor.strategyRating') }}</th>
+              <th>✓/✗</th>
+              <th>{{ t('monitor.strategyLastSuccess') }}</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="s in geneva.strategies" :key="s.id">
+              <td><code>{{ s.strategy }}</code><br>{{ [s.http && 'HTTP', s.https && 'HTTPS'].filter(Boolean).join(' · ') }}</td>
+              <td>{{ s.domains }}</td>
+              <td>{{ Math.round(100 * s.rating) }}%</td>
+              <td>{{ s.successes }}/{{ s.failures }}</td>
+              <td>{{ s.last_success ? new Date(s.last_success * 1000).toLocaleString() : '—' }}</td>
+              <td><NButton size="small" :disabled="controlling" @click="removeStrategy(s.id)">{{ t('monitor.strategyRemove') }}</NButton></td>
+            </tr>
+          </tbody>
+        </table>
+        </div>
+        <div class="controls">
+          <NButton size="small" :disabled="controlling" @click="clearStrategies">{{ t('monitor.strategyClear') }}</NButton>
+        </div>
+      </template>
       <div class="controls">
         <NButton v-if="canPause" :disabled="controlling" @click="control('pause')">{{ t('monitor.genevaPause') }}</NButton>
         <NButton v-else-if="geneva.state === 'paused'" :disabled="controlling" @click="control('resume')">{{ t('monitor.genevaResume') }}</NButton>
@@ -173,5 +241,10 @@ h3{font-size:14px;margin:10px 0 6px}
 .facts dt{color:var(--muted);font-size:13px;display:inline}
 .facts dd{margin:0;font-size:13px}
 .detection{margin:0;padding-left:18px;font-size:13px}
+.jobs{margin:6px 0;padding-left:18px;font-size:13px;overflow-wrap:anywhere}
+.history-scroll{overflow-x:auto;max-height:28rem}
+.strategies code{display:inline-block;min-width:12rem;max-width:22rem;overflow-wrap:anywhere}
+.strategies{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0}
+.strategies th,.strategies td{border-bottom:1px solid var(--border);padding:4px 8px;text-align:left;overflow-wrap:anywhere}
 .controls{margin-top:10px}
 </style>

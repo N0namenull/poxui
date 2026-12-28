@@ -150,8 +150,12 @@ jobs:
             !.agents-work/memory-regression/**/token
 
   geneva:
-    name: Geneva 256 MiB
+    name: Geneva 256 MiB (${{ matrix.geneva }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        geneva: ['1x1', '1x2', '2x1', '2x2', '3x2']
     # Real 256 MiB gate: production binary and fixed checkpoint, same fixture.
     timeout-minutes: 60
     env:
@@ -189,12 +193,14 @@ jobs:
         # Public Debian images must not depend on the runner's Docker Hub login.
         env:
           DOCKER_CONFIG: ${{ runner.temp }}/poxui-docker
+          GENEVA_PROCESSES: ${{ startsWith(matrix.geneva, '1x') && '1' || startsWith(matrix.geneva, '2x') && '2' || '3' }}
+          GENEVA_WORKERS: ${{ endsWith(matrix.geneva, 'x2') && '2' || '1' }}
         run: make memory-geneva
       - name: Preserve memory evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: geneva-${{ github.run_id }}-${{ github.run_attempt }}
+          name: geneva-${{ matrix.geneva }}-${{ github.run_id }}-${{ github.run_attempt }}
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 14

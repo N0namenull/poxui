@@ -23,6 +23,11 @@ const interceptOptions = [
   { label: 'REDIRECT', value: 'redirect' },
   { label: 'TPROXY', value: 'tproxy' },
 ]
+const processOptions = computed(() => [
+  { label: t('settings.genevaProcesses1'), value: 1 },
+  { label: t('settings.genevaProcesses2'), value: 2 },
+  { label: t('settings.genevaProcesses3'), value: 3 },
+])
 const workerOptions = computed(() => [
   { label: t('settings.genevaWorkers1'), value: 1 },
   { label: t('settings.genevaWorkers2'), value: 2 },
@@ -31,6 +36,10 @@ const geneva = computed(() => cfg.value.geneva)
 
 function setGenevaEnabled(on: boolean) {
   cfg.value.geneva = { ...(cfg.value.geneva ?? { enabled: false }), enabled: on }
+}
+
+function setGenevaProcesses(processes: number) {
+  cfg.value.geneva = { ...(cfg.value.geneva ?? { enabled: false }), processes }
 }
 
 function setGenevaWorkers(workers: number) {
@@ -155,6 +164,10 @@ function disableGeo(source: 'site' | 'ip') {
       </div>
       <p v-if="geneva" class="hint">{{ t('settings.genevaDisabledNote') }}</p>
       <template v-if="geneva">
+        <div class="row">
+          <label>{{ t('settings.genevaProcesses') }}</label>
+          <NSelect :value="geneva.processes ?? 2" :options="processOptions" @update:value="setGenevaProcesses" />
+        </div>
         <div class="row">
           <label>{{ t('settings.genevaWorkers') }}</label>
           <NSelect :value="geneva.workers ?? 1" :options="workerOptions" @update:value="setGenevaWorkers" />

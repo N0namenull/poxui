@@ -44,11 +44,21 @@ ROUTER_OWNED=0
 ROUTER_PID=
 ROUTER_MEMORY=134217728
 [ "$MODE" != geneva ] || ROUTER_MEMORY=268435456
+GENEVA_PROCESSES=${GENEVA_PROCESSES:-2}
+GENEVA_WORKERS=${GENEVA_WORKERS:-1}
 
 fail() {
     echo "ERROR: $*" >&2
     exit 1
 }
+
+case "$GENEVA_PROCESSES" in 1|2|3) ;; *) fail "invalid GENEVA_PROCESSES: $GENEVA_PROCESSES" ;; esac
+case "$GENEVA_WORKERS" in 1|2) ;; *) fail "invalid GENEVA_WORKERS: $GENEVA_WORKERS" ;; esac
+
+GENEVA_ARGS=
+if [ "$MODE" = geneva ]; then
+    GENEVA_ARGS="--processes $GENEVA_PROCESSES --workers $GENEVA_WORKERS"
+fi
 
 # A failed inspect is not proof of absence. Require a successful list API response.
 confirm_absent() {
@@ -525,7 +535,7 @@ PY
         --output "$output_path" \
         --handshake "$handshake_path" \
         --geo-mode "$geo_mode" --geo-size "$geo_size" \
-        $matrix_flag \
+        $matrix_flag $GENEVA_ARGS \
         >"$result_dir/micro.log" 2>&1 || status=$?
     if [ "$status" != 0 ]; then
         echo "ERROR: micro gate failed (status $status); see $result_dir" >&2
@@ -626,7 +636,7 @@ fi
     printf 'micro_tags=%s\nui_assets=dist-micro\n' "$MICRO_TAGS"
     printf 'engine_ncpu=%s\nrouter_memory_bytes=%s\nrouter_memory_swap_bytes=%s\n' "$NCPU" "$ROUTER_MEMORY" "$ROUTER_MEMORY"
     if [ "$MODE" = geneva ]; then
-        printf 'combined_rss_limit_bytes=100663296\ncgroup_peak_limit_bytes=134217728\nworkers=2\n'
+        printf 'combined_rss_limit_bytes=100663296\ncgroup_peak_limit_bytes=134217728\nprocesses=%s\nworkers=%s\n' "$GENEVA_PROCESSES" "$GENEVA_WORKERS"
     fi
     printf 'router_cpus=2\nrouter_pid_host=true\ndaemon_env_overrides=off\n'
     printf 'gate=tcp+udp\napply_count=10\nrss_limit_bytes=67108864\n'

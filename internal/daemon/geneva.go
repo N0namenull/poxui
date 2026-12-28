@@ -34,7 +34,7 @@ func (d *Daemon) enableGeneva() {
 	fallback := d.cfg.GenevaFallback()
 	server := d.serverHosts[fallback]
 	matcher := d.domainFallback.Load()
-	policy := geneva.Policy{Workers: g.Workers.Or(1), Timeout: time.Duration(g.TimeoutSeconds.Or(30)) * time.Second, Cooldown: time.Duration(g.CooldownMinutes.Or(60)) * time.Minute}
+	policy := geneva.Policy{Processes: g.Processes.Or(2), Workers: g.Workers.Or(1), Timeout: time.Duration(g.TimeoutSeconds.Or(30)) * time.Second, Cooldown: time.Duration(g.CooldownMinutes.Or(60)) * time.Minute}
 	policy.FWMark = plan.FWMark
 	policy.Valid = func(k geneva.Key) bool {
 		ip := k.Addr.Addr()
@@ -74,4 +74,12 @@ func (d *Daemon) SetGenevaPaused(paused bool) error {
 		return errors.New("Geneva unavailable")
 	}
 	return d.geneva.Pause(paused)
+}
+
+// An empty id is reserved for the explicit clear action.
+func (d *Daemon) RemoveGenevaStrategy(id string) error {
+	if d.geneva == nil {
+		return errors.New("Geneva unavailable")
+	}
+	return d.geneva.RemoveStrategy(id)
 }

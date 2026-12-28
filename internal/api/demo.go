@@ -67,6 +67,7 @@ func (d *Demo) Status(context.Context) daemon.Status {
 		st.Geneva.State = "unavailable"
 		st.Geneva.Reason = "platform"
 		st.Geneva.Workers = d.cfg.Geneva.Workers.Or(1)
+		st.Geneva.Processes = d.cfg.Geneva.Processes.Or(2)
 	}
 	for _, group := range d.cfg.Groups {
 		st.Entries += len(group.Entries)
