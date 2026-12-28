@@ -196,6 +196,24 @@ jobs:
           GENEVA_PROCESSES: ${{ startsWith(matrix.geneva, '1x') && '1' || startsWith(matrix.geneva, '2x') && '2' || '3' }}
           GENEVA_WORKERS: ${{ endsWith(matrix.geneva, 'x2') && '2' || '1' }}
         run: make memory-geneva
+      - name: Report combined RSS
+        shell: bash
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+          path, = Path('.agents-work/memory-regression').glob('*/results/geneva/geneva.json')
+          ev = json.loads(path.read_text())['geneva']
+          print(f"### Geneva {ev['processes']} × {ev['workers']} — summed RSS (MiB)")
+          print('| Window | Samples | Median | P95 | Peak |')
+          print('|---|---:|---:|---:|---:|')
+          for phase in ('before_load', 'loaded', 'full_concurrency', 'all'):
+              row = ev['rss'][phase]
+              values = [f"{row[key + '_bytes'] / 2**20:.2f}" for key in ('median', 'p95', 'peak')]
+              print('|', phase.replace('_', ' '), '|', row['samples'], '|', ' | '.join(values), '|')
+          print('Full concurrency: two runtime slots and all requested searches during load.')
+          print('The 96 MiB RSS limit applies to every sample, including setup and teardown.')
+          PY
       - name: Preserve memory evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

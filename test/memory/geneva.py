@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import signal
+import statistics
 import sys
 import threading
 import time
@@ -139,6 +140,8 @@ class GenevaFixture(micro.MicroFixture):
         thread.join(timeout=10)
         if thread.is_alive() or self.errors:
             raise micro.MicroError('Geneva sampling failed: ' + str(self.errors))
+        if 'load_end' in self.evidence:
+            self.evidence['rss'] = rss_summary(self.evidence)
 
     def start_load(self):
         self.fetch('auto.example.test')
@@ -175,12 +178,42 @@ class GenevaFixture(micro.MicroFixture):
             raise micro.MicroError('Geneva traffic failed: ' + str(self.errors))
 
 
+def full_concurrency(row, n):
+    return (sum(p['role'] == 'run' for p in row['processes']) == 2 and
+            sum(p['role'] in ('eval', 'evolve') for p in row['processes']) == n)
+
+
+def rss_summary(ev):
+    """Report summed RSS, not unique physical memory. Never filter the gate."""
+    start, end = ev['load_start'], ev['load_end']
+    groups = {'all': [], 'before_load': [], 'loaded': [], 'full_concurrency': []}
+    for row in ev['samples']:
+        value = sum(p['rss'] for p in row['processes'])
+        groups['all'].append(value)
+        if row['time'] < start:
+            groups['before_load'].append(value)
+        elif row['time'] <= end:
+            groups['loaded'].append(value)
+            if full_concurrency(row, ev['processes']):
+                groups['full_concurrency'].append(value)
+
+    result = {}
+    for phase, values in groups.items():
+        if not values:
+            raise micro.MicroError('missing RSS samples: ' + phase)
+        values.sort()
+        # Nearest rank: ceil(0.95 * n) - 1, including short samples.
+        result[phase] = {'samples': len(values), 'peak_bytes': values[-1],
+                         'median_bytes': statistics.median(values),
+                         'p95_bytes': values[(95 * len(values) - 1) // 100]}
+    return result
+
+
 def check_load(ev):
     start, end = ev['load_start'], ev['load_end']
     n = ev['processes']
     overlap = [row['time'] for row in ev['samples'] if start <= row['time'] <= end and
-               sum(p['role'] == 'run' for p in row['processes']) == 2 and
-               sum(p['role'] in ('eval', 'evolve') for p in row['processes']) == n]
+               full_concurrency(row, n)]
     for host in RUNTIME_HOSTS:
         if not any(p['host'] == host and p['bytes'] == 65536 and
                    any(abs(t - p['time']) <= .2 for t in overlap) for p in ev['probes']):

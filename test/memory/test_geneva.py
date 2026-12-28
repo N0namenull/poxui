@@ -21,6 +21,24 @@ class GenevaGateTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(MicroError):
                 geneva.verify_sample({**row, **change})
 
+    def test_rss_separates_startup_load_and_full_concurrency(self):
+        def row(t, value, roles):
+            return {'time': t, 'processes': [{'role': role, 'rss': value} for role in roles]}
+
+        roles = ['daemon', 'run', 'run', 'eval', 'evolve', 'other']
+        rows = [row(0, 40, ['daemon', 'other']), row(1, 25, ['daemon', 'run', 'eval'])]
+        rows.extend(row(t, t, roles) for t in range(2, 22))
+        rows.append(row(22, 150, ['daemon']))
+        ev = {'load_start': 1, 'load_end': 21, 'processes': 2, 'samples': rows}
+        rss = geneva.rss_summary(ev)
+        self.assertEqual(rss['all']['peak_bytes'], 150)
+        self.assertEqual(rss['before_load']['peak_bytes'], 80)
+        self.assertEqual(rss['loaded']['samples'], 21)
+        self.assertEqual(rss['full_concurrency'], {
+            'samples': 20, 'median_bytes': 69, 'p95_bytes': 120, 'peak_bytes': 126})
+        with self.assertRaisesRegex(MicroError, 'full_concurrency'):
+            geneva.rss_summary({**ev, 'processes': 3})
+
     def test_load_requires_simultaneous_verified_traffic(self):
         workers = [{'role': 'run'}] * 2 + [{'role': 'eval'}] * 3
         evidence = {'load_start': 1, 'load_end': 4, 'before': [1]*5, 'after': [2]*5,
