@@ -241,7 +241,7 @@ def validate_final(state):
     return True
 
 
-def tcp_stream(index, stop, stop_path, target, publish_stream):
+def tcp_stream(index, stop, stop_path, target, publish_stream, mbps=0):
     """One non-blocking echo stream verified byte-for-byte against its page.
 
     The stream keeps sending the page and verifying the echo for the whole
@@ -255,11 +255,14 @@ def tcp_stream(index, stop, stop_path, target, publish_stream):
             sock.setblocking(False)
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             pending = page
+            deadline = time.monotonic()
             while not stop.is_set() and not Path(stop_path).exists() \
                     and not Path(stop_path).with_suffix(".tcp-stop").exists():
                 now = time.monotonic()
+                # Pace writes, never reads. Bound catch-up after a stalled peer.
+                delay = max(0, deadline - now) if mbps else 0
                 readable, writable, exceptional = select.select(
-                    [sock], [sock] if pending else [], [sock], 0.1)
+                    [sock], [] if delay else [sock], [sock], min(delay or 0.1, 0.1))
                 if exceptional:
                     raise ProtocolError("socket exception on stream " + str(index))
                 for ready in readable:
@@ -273,6 +276,8 @@ def tcp_stream(index, stop, stop_path, target, publish_stream):
                         sent = ready.send(pending)
                     except BlockingIOError:
                         continue
+                    if mbps:
+                        deadline = max(deadline, now - 0.01) + sent * 8 * STREAMS / (mbps * 1_000_000)
                     pending = pending[sent:]
                     if not pending:
                         # The page was fully handed to the socket; queue the
@@ -282,7 +287,7 @@ def tcp_stream(index, stop, stop_path, target, publish_stream):
         raise ProtocolError("TCP stream " + str(index) + " failed: " + str(exc)) from exc
 
 
-def protocol_traffic(state_path, stop_path):
+def protocol_traffic(state_path, stop_path, mbps=0):
     """8 TCP echo streams plus one UDP echo flow, published every 0.1 s."""
     state = {"streams": STREAMS, "live": 0, "last": [0.0] * STREAMS, "verified": [0] * STREAMS,
              "tcp_bytes": 0, "udp_bytes": 0, "udp_last_success": 0.0, "connected": 0,
@@ -330,7 +335,7 @@ def protocol_traffic(state_path, stop_path):
     def tcp(index):
         connected = False
         try:
-            tcp_stream(index, stop, stop_path, scenario.TARGETS[0], publish_stream)
+            tcp_stream(index, stop, stop_path, scenario.TARGETS[0], publish_stream, mbps)
             connected = True
         except ProtocolError as exc:
             with lock:
@@ -553,7 +558,7 @@ class ProtocolFixture(scenario.Fixture):
 
 
 def run(args, result, fixture_type=ProtocolFixture, check_sample=None, verify_routing=None,
-        observe_phase=None, after_ready=None):
+        observe_phase=None, after_ready=None, benchmark=None):
     """Keep the load and Apply sequence identical for comparison and certification."""
     output = Path(args.output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -579,6 +584,9 @@ def run(args, result, fixture_type=ProtocolFixture, check_sample=None, verify_ro
         result["holder_pid"] = fixture.holder_pid
         pid = fixture.daemon_pid
         result["daemon_pid"] = pid
+        if benchmark is not None:
+            benchmark(fixture, result)
+            return
         rows = result["samples"]
         if observe_phase:
             observe_phase(fixture, result, "cold")
@@ -650,11 +658,11 @@ def run(args, result, fixture_type=ProtocolFixture, check_sample=None, verify_ro
     return guarded(result, output, state, body)
 
 
-def launch_traffic(fixture):
+def launch_traffic(fixture, mbps=0):
     state_path = fixture.directory / "protocol.json"
     stop_path = fixture.directory / "protocol.stop"
     process = fixture.launch(fixture.client, "protocol", sys.executable,
-                             str(Path(__file__)), "_traffic", str(state_path), str(stop_path))
+                             str(Path(__file__)), "_traffic", str(state_path), str(stop_path), str(mbps))
     return process, state_path, stop_path
 
 
@@ -709,7 +717,7 @@ def wait_port(fixture, tcp_port):
 
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "_traffic":
-        return protocol_traffic(sys.argv[2], sys.argv[3])
+        return protocol_traffic(sys.argv[2], sys.argv[3], int(sys.argv[4]) if len(sys.argv) > 4 else 0)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", required=True)
     parser.add_argument("--router-pid", type=int, required=True)

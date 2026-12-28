@@ -1,11 +1,28 @@
 """A healthy daemon alone cannot certify the combined memory profile."""
 import unittest
 
+import cpu_matrix
 import geneva
 from micro import MicroError
 
 
 class GenevaGateTests(unittest.TestCase):
+    def test_cpu_uses_two_core_quota_and_verified_payload(self):
+        def row(t, usage, ticks):
+            return {'time': t, 'cpu': {'usage_usec': usage, 'nr_throttled': 0},
+                    'published': t, 'verified': t * 125_000_000,
+                    'processes': [{'pid': pid, 'role': role, 'cpu_ticks': n} for pid, role, n in ticks]}
+
+        rows = [row(1, 200000, [(1, 'daemon', 100), (2, 'run', 25)]),
+                row(2, 700000, [(1, 'daemon', 130), (2, 'run', 30), (3, 'eval', 10)]),
+                row(3, 1200000, [(1, 'daemon', 160), (2, 'run', 35), (4, 'evolve', 4)])]
+        result = cpu_matrix.summarize(rows, 100)
+        self.assertEqual(result['cpu_pct'], 25)
+        self.assertEqual(result['mbps'], 1000)
+        self.assertEqual(result['role_pct'], {'daemon': 15, 'run': 2.5, 'eval': 2.5, 'evolve': 1})
+        rows[-1]['verified'] = rows[0]['verified']
+        with self.assertRaisesRegex(MicroError, 'throughput'):
+            cpu_matrix.summarize(rows, 100)
     def test_combined_limits_and_missing_samples(self):
         mib = geneva.MIB
         row = {'events': {'oom': 0, 'oom_kill': 0}, 'current': 100 * mib, 'peak': 128 * mib,

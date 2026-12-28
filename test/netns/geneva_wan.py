@@ -63,6 +63,13 @@ class HTTP(BaseHTTPRequestHandler):
     def do_GET(self):
         host = self.headers['Host']
         print(json.dumps([self.path, host, self.client_address[0]]), flush=True)
+        if self.path == '/' and host.startswith('cpu-search') and self.client_address[0] == '198.51.100.1':
+            # Exercise both eval and evolve within the normal search deadline.
+            time.sleep(0.65)
+            self.send_response(451)
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+            return
         if self.path == '/' and host.startswith('slow') and self.client_address[0] == '198.51.100.1':
             time.sleep(4)
         self.send_response(200)

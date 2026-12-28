@@ -143,17 +143,23 @@ class GenevaFixture(micro.MicroFixture):
         if 'load_end' in self.evidence:
             self.evidence['rss'] = rss_summary(self.evidence)
 
-    def start_load(self):
+    def prepare_slots(self):
         self.fetch('auto.example.test')
         scenario.wait_for(lambda: self.status()['active_slots'] == 1 and self.status()['state'] == 'idle',
                           25, 'confirmed runtime slot')
         self.fetch('second.example.test')
         scenario.wait_for(lambda: self.status()['active_slots'] == 2 and self.status()['state'] == 'idle',
                           40, 'second confirmed runtime slot')
+
+    def start_load(self):
+        self.prepare_slots()
+        self.start_searches('slow')
+
+    def start_searches(self, prefix):
         self.evidence['before'] = self.queue_counts()
         self.evidence.update(processes=self.args.processes, workers=self.args.workers)
         for lane in range(self.args.processes):
-            self.fetch(f'slow{lane}.example.test')
+            self.fetch(f'{prefix}{lane}.example.test')
         self.end_load = threading.Event()
 
         def traffic():

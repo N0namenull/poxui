@@ -7,14 +7,18 @@ MODE=micro
 # Same pre-Geo tree as the original control, in the published history.
 GEO_CONTROL=c9a35a3da2c165a97544a92b5df6df6bd3b461fc
 geo_matrix=0
+cpu_matrix=0
 if [ "$#" -ne 0 ]; then
     if [ "$#" -eq 1 ] && [ "$1" = --geo-matrix ]; then
         geo_matrix=1
         MODE=geo
+    elif [ "$#" -eq 1 ] && [ "$1" = --cpu-matrix ]; then
+        MODE=geneva
+        cpu_matrix=1
     elif [ "$#" -eq 1 ] && [ "$1" = --geneva ]; then
         MODE=geneva
     else
-        echo "usage: sh test/memory/run.sh [--geo-matrix|--geneva]" >&2
+        echo "usage: sh test/memory/run.sh [--geo-matrix|--geneva|--cpu-matrix]" >&2
         exit 1
     fi
 fi
@@ -416,7 +420,9 @@ start_router() {
     router=$1
     daemon=$2
     run_case=
-    [ "$MODE" = geo ] && run_case=${router#${ROUTER_CONTAINER}-}
+    if [ "$MODE" = geo ] || [ "$cpu_matrix" = 1 ]; then
+        run_case=${router#${ROUTER_CONTAINER}-}
+    fi
     docker create --name "$router" --label "poxui.memory.owner=$OWNER" \
         --network none --privileged --pid=host -e "RUN_CASE=$run_case" \
         --memory "$ROUTER_MEMORY" --memory-swap "$ROUTER_MEMORY" \
@@ -462,7 +468,7 @@ run_micro() {
     case_name=${1:-micro}
     geo_mode=${2:-off}
     geo_size=${3:-small}
-    if [ "$geo_matrix" = 1 ]; then
+    if [ "$geo_matrix" = 1 ] || [ "$cpu_matrix" = 1 ]; then
         result_dir="$OUT/results/$MODE/$case_name"
     else
         result_dir="$OUT/results/$MODE"
@@ -514,7 +520,10 @@ PY
     # cycles, drain, and per-sample RSS/VmHWM against the 64 MiB daemon limit.
     output_path="/results/$case_name/micro.json"
     handshake_path="/results/$case_name/handshake"
-    if [ "$MODE" != geo ]; then
+    if [ "$cpu_matrix" = 1 ]; then
+        controller=cpu_matrix.py
+        GENEVA_ARGS="--profile $profile --mbps $mbps --round $round"
+    elif [ "$MODE" != geo ]; then
         output_path=/results/$MODE.json
         handshake_path=/results/handshake
     fi
@@ -522,9 +531,13 @@ PY
     if [ "$geo_matrix" = 1 ] && { [ "$geo_mode" = ip ] || [ "$geo_mode" = both ]; }; then
         geo_inputs_env="-e KP_GEO_FIXTURE_INPUTS=/results/$case_name/geo-inputs"
     fi
+    controller_cpus=0-1
+    if [ "$cpu_matrix" = 1 ]; then
+        controller_cpus=2-3
+    fi
     docker run --rm --label "poxui.memory.owner=$OWNER" \
         --network none --privileged \
-        --cpus 2 --cpuset-cpus 0-1 \
+        --cpus 2 --cpuset-cpus "$controller_cpus" \
         --pid=host $cgroup_flag $geo_inputs_env \
         -v "$OUT/bin:/binaries:ro" -v "$OUT/fixture:/fixture:ro" \
         -v "$OUT/results/$MODE:/results" \
@@ -604,6 +617,9 @@ NCPU=$(docker info --format '{{.NCPU}}')
 case "$NCPU" in
     ''|*[!0-9]*) fail "Docker engine CPU count is not a number: ${NCPU:-empty}" ;;
 esac
+if [ "$cpu_matrix" = 1 ] && [ "$NCPU" -lt 4 ]; then
+    fail "CPU comparison requires two dedicated router CPUs and two load generator CPUs"
+fi
 if [ "$NCPU" -lt 2 ]; then
     fail "micro gate requires a Docker engine with at least 2 CPUs, got $NCPU; refusing to weaken affinity or quota"
 fi
@@ -635,11 +651,15 @@ fi
     printf 'toolchain=%s\nGOOS=linux\nGOARCH=%s\n' "$TOOLCHAIN" "$GOARCH"
     printf 'micro_tags=%s\nui_assets=dist-micro\n' "$MICRO_TAGS"
     printf 'engine_ncpu=%s\nrouter_memory_bytes=%s\nrouter_memory_swap_bytes=%s\n' "$NCPU" "$ROUTER_MEMORY" "$ROUTER_MEMORY"
-    if [ "$MODE" = geneva ]; then
-        printf 'combined_rss_limit_bytes=100663296\ncgroup_peak_limit_bytes=134217728\nprocesses=%s\nworkers=%s\n' "$GENEVA_PROCESSES" "$GENEVA_WORKERS"
-    fi
     printf 'router_cpus=2\nrouter_pid_host=true\ndaemon_env_overrides=off\n'
-    printf 'gate=tcp+udp\napply_count=10\nrss_limit_bytes=67108864\n'
+    if [ "$cpu_matrix" = 1 ]; then
+        printf 'benchmark=cpu\nrounds=3\nrates_mbps=50,100,300,1000\n'
+    else
+        if [ "$MODE" = geneva ]; then
+            printf 'combined_rss_limit_bytes=100663296\ncgroup_peak_limit_bytes=134217728\nprocesses=%s\nworkers=%s\n' "$GENEVA_PROCESSES" "$GENEVA_WORKERS"
+        fi
+        printf 'gate=tcp+udp\napply_count=10\nrss_limit_bytes=67108864\n'
+    fi
 } >"$OUT/manifest.txt"
 if [ "$geo_matrix" = 1 ]; then
     build "$BUILD_ROOT" "$MICRO_TAGS" "$OUT/bin/control" ./cmd/keenproxy >"$OUT/control-build.log" 2>&1
@@ -684,7 +704,17 @@ if [ "$image_owner" != "$OWNER" ]; then
 fi
 printf '%s\nimage_owner=%s\n' "$IMAGE_ID" "$image_owner" >>"$OUT/manifest.txt"
 
-if [ "$geo_matrix" = 1 ]; then
+if [ "$cpu_matrix" = 1 ]; then
+    for round in 1 2 3; do
+        for mbps in 1000 300 100 50; do
+            for profile in vless 1x1 1x2 2x1 2x2 3x2; do
+                echo "CPU: round $round, $mbps Mbps, $profile"
+                run_micro "$profile-$mbps-$round"
+            done
+        done
+    done
+    python3 -B "$OUT/fixture/cpu_summary.py" "$OUT/results/geneva"
+elif [ "$geo_matrix" = 1 ]; then
     for round in 1 2 3; do
         run_micro "control-off-small-$round" off small
     done
