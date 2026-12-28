@@ -200,8 +200,8 @@ def bulk_client(root, gateway, rate, direction, hosts):
             with ctx.wrap_socket(raw, server_hostname=host) as stream:
                 start = time.monotonic()
                 method = 'POST' if upload else 'GET'
-                stream.sendall((f'{method} /bulk HTTP/1.1\\r\\nHost: {host}\\r\\nX-Rate: {rate}\\r\\n'
-                                f'Content-Length: {size if upload else 0}\\r\\nConnection: close\\r\\n\\r\\n').encode())
+                stream.sendall((f'{method} /bulk HTTP/1.1\r\nHost: {host}\r\nX-Rate: {rate}\r\n'
+                                f'Content-Length: {size if upload else 0}\r\nConnection: close\r\n\r\n').encode())
                 if upload:
                     send_bulk(stream.sendall, rate)
                 with http.client.HTTPResponse(stream) as response:
