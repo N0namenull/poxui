@@ -92,6 +92,7 @@ type Server struct {
 	cfg        Config
 	ups        []*upstream
 	fallback   model.Upstream
+	serving    sync.WaitGroup
 	udp        *dns.Server
 	udpWriteMu sync.Mutex
 	routeWait  chan struct{}
@@ -177,14 +178,17 @@ func (s *Server) Start() error {
 	})
 	udp := &dns.Server{PacketConn: udpConn, Handler: h}
 	tcp := &dns.Server{Listener: deadlineListener{tcpLn}, Handler: h}
-	if err := activateDNS(udp); err != nil {
+	if err := activateDNS(udp, &s.serving); err != nil {
 		udpConn.Close()
 		tcpLn.Close()
+		s.serving.Wait()
 		return err
 	}
-	if err := activateDNS(tcp); err != nil {
+	if err := activateDNS(tcp, &s.serving); err != nil {
 		tcpLn.Close()
-		return errors.Join(err, udp.Shutdown())
+		err = errors.Join(err, udp.Shutdown())
+		s.serving.Wait()
+		return err
 	}
 	s.udp, s.tcp = udp, tcp
 	return nil
@@ -220,17 +224,17 @@ func listenDNS(udpNetwork, tcpNetwork, address string,
 
 // A bound socket is not enough: Shutdown refuses to close a server until
 // ActivateAndServe has entered its serving loop.
-func activateDNS(server *dns.Server) error {
+func activateDNS(server *dns.Server, serving *sync.WaitGroup) error {
 	start := make(chan error, 1)
 	server.NotifyStartedFunc = func() { start <- nil }
-	go func() {
+	serving.Go(func() {
 		if err := server.ActivateAndServe(); err != nil {
 			select {
 			case start <- err:
 			default:
 			}
 		}
-	}()
+	})
 	return <-start
 }
 
@@ -245,7 +249,11 @@ func (s *Server) Close() error {
 	if s.udp == nil {
 		return nil
 	}
-	return errors.Join(s.udp.Shutdown(), s.tcp.Shutdown())
+	err := errors.Join(s.udp.Shutdown(), s.tcp.Shutdown())
+	// miekg/dns signals shutdown before the serving goroutine's deferred
+	// socket close finishes. Apply can bind the same port immediately.
+	s.serving.Wait()
+	return err
 }
 
 func (s *Server) serve(w dns.ResponseWriter, req *dns.Msg, udpConn net.PacketConn) {

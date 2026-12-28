@@ -3,6 +3,7 @@ package dnsfront
 import (
 	"fmt"
 	"net"
+	"sync"
 	"testing"
 	"time"
 
@@ -161,13 +162,15 @@ func upstreamWithResponse(t *testing.T, build func(*dns.Msg) *dns.Msg) model.Ups
 	}
 	udp := &dns.Server{PacketConn: pc, Handler: h}
 	tcp := &dns.Server{Listener: ln, Handler: h}
-	if err := activateDNS(udp); err != nil {
+	var serving sync.WaitGroup
+	t.Cleanup(serving.Wait)
+	if err := activateDNS(udp, &serving); err != nil {
 		pc.Close()
 		ln.Close()
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = udp.Shutdown() })
-	if err := activateDNS(tcp); err != nil {
+	if err := activateDNS(tcp, &serving); err != nil {
 		ln.Close()
 		t.Fatal(err)
 	}

@@ -208,6 +208,12 @@ def verify_routing(fixture, evidence):
                     for table in ('mangle', 'raw')))
 
     scenario.wait_for(drained, 10, 'empty Geneva queues, rules and children')
+    # Restore the original Micro policy for its raw-IP echo checks. Merely
+    # disabling search keeps the Geneva group's DNS fallback on the VPN,
+    # including the control IP shared with the HTTPS fixture.
+    config = fixture.api('config')
+    config['groups'] = [g for g in config['groups'] if g['target'] != 'geneva']
+    fixture.api('config', config)
     micro.verify_routing(fixture, evidence)
 
 
