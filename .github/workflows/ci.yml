@@ -176,6 +176,15 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: web/package-lock.json
+      - &prepare-geneva
+        name: Load NFQUEUE on the disposable runner
+        run: |
+          if ! sudo modprobe -a nfnetlink_queue nft_queue xt_NFQUEUE; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y --no-install-recommends "linux-modules-extra-$(uname -r)"
+            sudo modprobe -a nfnetlink_queue nft_queue xt_NFQUEUE
+          fi
+          sudo test -r /proc/net/netfilter/nfnetlink_queue
       - name: 256 MiB gate
         # Public Debian images must not depend on the runner's Docker Hub login.
         env:
@@ -249,6 +258,7 @@ jobs:
         with:
           go-version: ${{ steps.go-version.outputs.version }}
           cache-dependency-path: go.sum
+      - *prepare-geneva
       - run: make integration
         env:
           DOCKER_CONFIG: ${{ runner.temp }}/poxui-docker

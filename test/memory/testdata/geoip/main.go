@@ -23,8 +23,9 @@ const refreshIP = "203.0.113.85"
 
 func generate(path string, codes []string, perCountry int, matched string) error {
 	tree, err := mmdbwriter.New(mmdbwriter.Options{
-		BuildEpoch:   1767225600, // 2026-01-01 UTC
-		DatabaseType: "PoxUI-Synthetic-Country-v1", RecordSize: 24,
+		BuildEpoch: 1767225600, // 2026-01-01 UTC
+		// The metadata is part of the pinned AxUI comparison fixture.
+		DatabaseType: "AxUI-Synthetic-Country-v1", RecordSize: 24,
 		IPVersion: 4, IncludeReservedNetworks: true,
 	})
 	if err != nil {

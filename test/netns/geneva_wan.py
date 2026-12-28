@@ -11,7 +11,7 @@ import subprocess
 import sys
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 
 TARGET = '203.0.113.82'
 HEALTH = {'one.test': '192.0.2.81', 'two.test': '198.18.0.81'}
@@ -83,7 +83,9 @@ def serve(root):
     dot.socket = tls.wrap_socket(dot.socket, server_side=True)
     threading.Thread(target=dot.serve_forever, daemon=True).start()
     for port in (80, 443):
-        server = ThreadingHTTPServer(('', port), HTTP)
+        # HTTPServer resolves its own hostname on bind. The isolated WAN
+        # has no upstream resolver and must start before the router does.
+        server = socketserver.ThreadingTCPServer(('', port), HTTP)
         if port == 443:
             # A stalled candidate must not block accept for the other worker
             # or for the independent runtime confirmation.
