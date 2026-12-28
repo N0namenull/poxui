@@ -6,7 +6,7 @@ import (
 	"net"
 	"slices"
 
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/model"
 )
 
 // ValidateDNSRouterVPN checks enabled router-interface members against current topology.

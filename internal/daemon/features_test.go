@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/miekg/dns"
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/model"
 )
 
 func TestFirefoxCanaryNXDOMAIN(t *testing.T) {

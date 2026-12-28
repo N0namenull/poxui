@@ -34,14 +34,14 @@ ELF = {'amd64': (2, 1, 62), 'arm64': (2, 1, 183), 'armv5': (1, 1, 40),
 
 
 def verify_inputs(payload, architectures):
-    expected = {f'axui-micro-linux-{arch}' for arch in architectures} | {'S99axui', 'axui.openwrt'}
+    expected = {f'poxui-micro-linux-{arch}' for arch in architectures} | {'S99poxui', 'poxui.openwrt'}
     for line in (payload / 'SHA256SUMS').read_text('ascii').splitlines():
         digest, name = line.split('  ', 1)
         if name not in expected:
             continue
         with (payload / name).open('rb') as src:
             header = src.read(20)
-            if name.startswith('axui-micro-linux-'):
+            if name.startswith('poxui-micro-linux-'):
                 machine = int.from_bytes(header[18:20], 'little' if header[5] == 1 else 'big')
                 if header[:4] != b'\x7fELF' or (header[4], header[5], machine) != ELF[name.rsplit('-', 1)[1]]:
                     raise ValueError(f'wrong ELF architecture: {name}')
@@ -56,25 +56,25 @@ def verify_inputs(payload, architectures):
 def stage(root, payload, platform, manager, arch):
     entware = platform == 'entware'
     prefix = root / ('opt' if entware else 'usr')
-    service = (prefix if entware else root) / 'etc/init.d' / ('S99axui' if entware else 'axui')
-    binary = prefix / 'bin/axui'
-    marker = prefix / 'share/axui/package-owner'
+    service = (prefix if entware else root) / 'etc/init.d' / ('S99poxui' if entware else 'poxui')
+    binary = prefix / 'bin/poxui'
+    marker = prefix / 'share/poxui/package-owner'
     if platform == 'openwrt':
         # Runtime settings are not package files; sysupgrade must still save them.
-        keep = root / 'lib/upgrade/keep.d/axui'
+        keep = root / 'lib/upgrade/keep.d/poxui'
         keep.parent.mkdir(parents=True)
-        keep.write_bytes(b'/etc/axui/\\n')
+        keep.write_bytes(b'/etc/poxui/\\n')
     if manager == 'apk':
         # apk unpacks even after a failed pre-install. Only hooks may claim
         # the public paths; rc.common uses the controller target's basename.
-        private = prefix / 'lib/axui'
-        service = private / 'init.d/axui'
-        binary = private / 'axui'
+        private = prefix / 'lib/poxui'
+        service = private / 'init.d/poxui'
+        binary = private / 'poxui'
         marker = private / 'package-owner'
     for path in (service, binary, marker):
         path.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(payload / ('S99axui' if entware else 'axui.openwrt'), service)
-    shutil.copyfile(payload / f'axui-micro-linux-{arch}', binary)
+    shutil.copyfile(payload / ('S99poxui' if entware else 'poxui.openwrt'), service)
+    shutil.copyfile(payload / f'poxui-micro-linux-{arch}', binary)
     service.chmod(0o755)
     binary.chmod(0o755)
     marker.write_bytes((manager + '\n').encode('ascii'))
@@ -85,9 +85,9 @@ def sign_entware(dest, keys):
     # Stock Entware opkg cannot be relied on to enforce usign. The pinned client
     # checks this second signature before handing a local IPK to opkg.
     signature = dest / 'Packages.pem.sig'
-    subprocess.run(['openssl', 'dgst', '-sha256', '-sign', keys / 'axui.key',
+    subprocess.run(['openssl', 'dgst', '-sha256', '-sign', keys / 'poxui.key',
                     '-out', signature, dest / 'Packages'], check=True)
-    subprocess.run(['openssl', 'dgst', '-sha256', '-verify', keys / 'axui.pem',
+    subprocess.run(['openssl', 'dgst', '-sha256', '-verify', keys / 'poxui.pem',
                     '-signature', signature, dest / 'Packages'], check=True)
 
 
@@ -97,7 +97,7 @@ def build(payload, tag, site, keys, *, smoke_only=False):
     verify_inputs(payload, {'amd64'} if smoke_only else set(ELF))
     site.mkdir(parents=True)
     (site / 'keys').mkdir()
-    for name in ('axui.pem', 'axui.pub'):
+    for name in ('poxui.pem', 'poxui.pub'):
         shutil.copyfile(keys / name, site / 'keys' / name)
     feeds = [('entware', feed, abi, arch) for feed, (abi, arch) in ENTWARE.items()]
     feeds.extend((f'openwrt/{release}', abi, abi, arch)

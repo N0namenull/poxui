@@ -76,7 +76,7 @@ jobs:
           # Full history is required for the fixed pre-target boundary.
           fetch-depth: 0
           persist-credentials: false
-      # The rewritten AxUI history has no pre-target boundary; the race detector
+      # The rewritten PoxUI history has no pre-target boundary; the race detector
       # runs on every revision.
       - name: Skip revisions before the race target
         id: scope
@@ -127,7 +127,7 @@ jobs:
       - name: 128 MiB gate
         # Public Debian images must not depend on the runner's Docker Hub login.
         env:
-          DOCKER_CONFIG: ${{ runner.temp }}/axui-docker
+          DOCKER_CONFIG: ${{ runner.temp }}/poxui-docker
         run: make memory
       - name: Preserve memory evidence
         if: always()
@@ -146,6 +146,60 @@ jobs:
             .agents-work/memory-regression/*/reference-web.log
             .agents-work/memory-regression/*/cleanup.log
             .agents-work/memory-regression/*/exit-code
+            !.agents-work/memory-regression/**/key.pem
+            !.agents-work/memory-regression/**/token
+
+  geneva:
+    name: Geneva 256 MiB
+    runs-on: ubuntu-24.04
+    # Real 256 MiB gate: production binary and fixed checkpoint, same fixture.
+    timeout-minutes: 60
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read pinned Go version
+        id: go-version
+        run: |
+          version=$(awk '$1 == "go" {print $2}' go.mod)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version: ${{ steps.go-version.outputs.version }}
+          cache-dependency-path: go.sum
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: 256 MiB gate
+        # Public Debian images must not depend on the runner's Docker Hub login.
+        env:
+          DOCKER_CONFIG: ${{ runner.temp }}/poxui-docker
+        run: make memory-geneva
+      - name: Preserve memory evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: geneva-${{ github.run_id }}-${{ github.run_attempt }}
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            .agents-work/memory-regression/*/results/
+            .agents-work/memory-regression/*/container-tmp/
+            .agents-work/memory-regression/*/manifest.txt
+            .agents-work/memory-regression/*/*-build-info.txt
+            .agents-work/memory-regression/*/*-build.log
+            .agents-work/memory-regression/*/reference-web.log
+            .agents-work/memory-regression/*/cleanup.log
+            .agents-work/memory-regression/*/exit-code
+            !.agents-work/memory-regression/**/key.pem
+            !.agents-work/memory-regression/**/token
 
   router:
     name: Router builds
@@ -197,7 +251,7 @@ jobs:
           cache-dependency-path: go.sum
       - run: make integration
         env:
-          DOCKER_CONFIG: ${{ runner.temp }}/axui-docker
+          DOCKER_CONFIG: ${{ runner.temp }}/poxui-docker
 
   platform:
     name: Platform matrix scope
@@ -293,7 +347,7 @@ jobs:
           sudo ip6tables-legacy -w -t filter -S
       - env:
           KP_ENTWARE_ARCH: ${{ matrix.arch }}
-          DOCKER_CONFIG: ${{ runner.temp }}/axui-docker
+          DOCKER_CONFIG: ${{ runner.temp }}/poxui-docker
         run: make integration-entware
 
   # Pull requests scan only their own commits. main scans every commit

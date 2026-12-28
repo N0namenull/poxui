@@ -11,9 +11,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/n0namenull/axui/internal/devices"
-	"github.com/n0namenull/axui/internal/engine"
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/devices"
+	"github.com/n0namenull/poxui/internal/engine"
+	"github.com/n0namenull/poxui/internal/model"
 	box "github.com/sagernet/sing-box"
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/common/srs"

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/n0namenull/axui/internal/geoip"
+	"github.com/n0namenull/poxui/internal/geoip"
 )
 
 // MaxGeoIPDatabases bounds configured databases, including built-ins.

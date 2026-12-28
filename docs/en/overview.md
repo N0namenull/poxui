@@ -1,8 +1,8 @@
 # Overview
 
-![AxUI logo](../assets/logo.png){ width="128" style="vertical-align: middle" }
+![PoxUI logo](../assets/logo.png){ width="128" style="vertical-align: middle" }
 
-AxUI Micro is an experimental routing application for Keenetic/Netcraze routers with Entware and native OpenWrt with procd. It sends selected domains, addresses, UDP ports, networks or devices through one VLESS connection, directly, or to a block rule. The panel edits configuration; the router daemon owns all network effects.
+PoxUI Micro is an experimental routing application for Keenetic/Netcraze routers with Entware and native OpenWrt with procd. It sends selected domains, addresses, UDP ports, networks or devices through one VLESS connection, directly, or to a block rule. The panel edits configuration; the router daemon owns all network effects.
 
 ## Start here
 

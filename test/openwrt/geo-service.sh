@@ -3,14 +3,14 @@
 # This file is sourced by test/netns/micro.sh inside the pinned rootfs only.
 
 service_prepare() {
-    [ -x /binaries/axui ] || { echo 'missing /binaries/axui' >&2; return 1; }
+    [ -x /binaries/poxui ] || { echo 'missing /binaries/poxui' >&2; return 1; }
     [ -r /platform-controller ] || { echo 'missing /platform-controller' >&2; return 1; }
 
-    mkdir -p /usr/bin /etc/init.d /etc/axui /var/run/ubus /var/run/axui \
-        /var/lib/axui/rule-sets /usr/sbin
-    cp /binaries/axui /usr/bin/axui
-    cp /platform-controller /etc/init.d/axui
-    chmod 0755 /usr/bin/axui /etc/init.d/axui
+    mkdir -p /usr/bin /etc/init.d /etc/poxui /var/run/ubus /var/run/poxui \
+        /var/lib/poxui/rule-sets /usr/sbin
+    cp /binaries/poxui /usr/bin/poxui
+    cp /platform-controller /etc/init.d/poxui
+    chmod 0755 /usr/bin/poxui /etc/init.d/poxui
 
     # procd's non-PID-1 mode joins an existing ubus bus. Start ubusd first;
     # procd then registers its service manager on that real bus.
@@ -68,7 +68,7 @@ service_cmd() {
         start|restart|stop) ;;
         *) echo 'Usage: service_cmd start|restart|stop' >&2; return 2 ;;
     esac
-    /etc/init.d/axui "$1"
+    /etc/init.d/poxui "$1"
 }
 
 service_cleanup() {

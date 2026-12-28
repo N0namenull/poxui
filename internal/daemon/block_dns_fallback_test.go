@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"github.com/miekg/dns"
-	"github.com/n0namenull/axui/internal/compile"
-	"github.com/n0namenull/axui/internal/domaincache"
-	"github.com/n0namenull/axui/internal/engine"
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/compile"
+	"github.com/n0namenull/poxui/internal/domaincache"
+	"github.com/n0namenull/poxui/internal/engine"
+	"github.com/n0namenull/poxui/internal/model"
 )
 
 func startTestUDPUpstream(t *testing.T, answers map[string]string) (string, func() []string) {

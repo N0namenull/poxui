@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/n0namenull/axui/internal/domaincache"
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/domaincache"
+	"github.com/n0namenull/poxui/internal/model"
 )
 
 func TestDisabledDomainsLeaveCacheRefreshAndConflicts(t *testing.T) {

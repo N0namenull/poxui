@@ -1,4 +1,4 @@
-module github.com/n0namenull/axui/tools/nlprobe
+module github.com/n0namenull/poxui/tools/nlprobe
 
 go 1.26.1
 

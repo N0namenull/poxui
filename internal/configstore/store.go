@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/model"
 	"golang.org/x/sys/unix"
 	"gopkg.in/yaml.v3"
 )

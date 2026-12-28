@@ -1,4 +1,4 @@
-//go:build axui_netns
+//go:build poxui_netns
 
 package subscription
 

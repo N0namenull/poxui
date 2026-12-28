@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/n0namenull/axui/internal/geoip"
-	"github.com/n0namenull/axui/internal/geoip/geoiptest"
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/geoip"
+	"github.com/n0namenull/poxui/internal/geoip/geoiptest"
+	"github.com/n0namenull/poxui/internal/model"
 )
 
 func writeGeo(t *testing.T, path string, nets map[string]string) {

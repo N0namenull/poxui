@@ -1,5 +1,5 @@
 ---
-title: AxUI
+title: PoxUI
 hide:
   - navigation
   - toc
@@ -10,7 +10,7 @@ hide:
 <section class="kp-hero" markdown>
 <div class="kp-hero__text" markdown>
 
-![AxUI logo](../assets/logo.png){ .kp-hero__logo width="72" }
+![PoxUI logo](../assets/logo.png){ .kp-hero__logo width="72" }
 
 # Your network, your routes
 
@@ -107,7 +107,7 @@ Select which networks and clients follow the rules, then apply the draft.
 
 </div>
 
-AxUI also watches its interception rules. On compatible Keenetic/Netcraze firmware, a netfilter hook requests a check after firewall changes; a periodic watchdog remains active everywhere, including OpenWrt. [How rule recovery works](network-flow.md#how-firewall-rules-recover-after-a-firmware-change).
+PoxUI also watches its interception rules. On compatible Keenetic/Netcraze firmware, a netfilter hook requests a check after firewall changes; a periodic watchdog remains active everywhere, including OpenWrt. [How rule recovery works](network-flow.md#how-firewall-rules-recover-after-a-firmware-change).
 
 </section>
 
@@ -139,7 +139,7 @@ The overview describes the Micro workflow and its routing policies.
 [Read the overview](overview.md){ .md-button .md-button--primary }
 </div>
 
-<p class="kp-note">AxUI is experimental. Compatibility depends on the router architecture, firmware, kernel capabilities, and build features.</p>
+<p class="kp-note">PoxUI is experimental. Compatibility depends on the router architecture, firmware, kernel capabilities, and build features.</p>
 
 { .kp-note }
 

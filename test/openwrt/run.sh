@@ -20,24 +20,24 @@ url=https://downloads.openwrt.org/releases/$version/targets/armsr/armv8/$rootfs
 echo "OpenWrt userspace: $version"
 
 work=$(mktemp -d)
-owner=axui-openwrt-$(basename "$work" | tr '[:upper:]' '[:lower:]')
+owner=poxui-openwrt-$(basename "$work" | tr '[:upper:]' '[:lower:]')
 image=$owner:$version
 cleanup() {
     rc=$?
     trap - EXIT
-    if [ "$(docker inspect --format '{{index .Config.Labels "axui.openwrt.owner"}}' "$owner" 2>/dev/null || :)" = "$owner" ]; then
+    if [ "$(docker inspect --format '{{index .Config.Labels "poxui.openwrt.owner"}}' "$owner" 2>/dev/null || :)" = "$owner" ]; then
         docker rm -f "$owner" >/dev/null || rc=1
     fi
-    if [ "$(docker image inspect --format '{{index .Config.Labels "axui.openwrt.owner"}}' "$image" 2>/dev/null || :)" = "$owner" ]; then
+    if [ "$(docker image inspect --format '{{index .Config.Labels "poxui.openwrt.owner"}}' "$image" 2>/dev/null || :)" = "$owner" ]; then
         docker image rm "$image" >/dev/null || rc=1
     fi
-    if ! containers=$(docker ps -aq --filter "label=axui.openwrt.owner=$owner") ||
-        ! images=$(docker images -q --filter "label=axui.openwrt.owner=$owner") ||
+    if ! containers=$(docker ps -aq --filter "label=poxui.openwrt.owner=$owner") ||
+        ! images=$(docker images -q --filter "label=poxui.openwrt.owner=$owner") ||
         [ -n "$containers$images" ]; then
         echo "Could not verify Docker cleanup for $owner" >&2
         rc=1
     fi
-    rm -f "$work/$rootfs" "$work/axui" "$work/axui-detour-test" "$work/udp-probe" "$work/probe" "$work/peer" &&
+    rm -f "$work/$rootfs" "$work/poxui" "$work/poxui-detour-test" "$work/udp-probe" "$work/probe" "$work/peer" &&
         rm -rf "$work/geo-inputs" &&
         rmdir "$work" || rc=1
     exit "$rc"
@@ -48,7 +48,7 @@ trap 'exit 143' TERM
 
 curl -fsSL --retry 3 --max-time 90 -o "$work/$rootfs" "$url"
 (cd "$work" && printf '%s  %s\n' "$sha" "$rootfs" | shasum -a 256 -c -)
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 "$@" build -tags "$tags" -o "$work/axui" ./cmd/axui
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 "$@" build -tags "$tags" -o "$work/poxui" ./cmd/poxui
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 "$@" build -o "$work/probe" ./test/netns/microprobe
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 "$@" build -o "$work/peer" ./test/netns/sbserver
 "$@" run ./test/memory/testdata/geoip "$work/geo-inputs"
@@ -57,10 +57,10 @@ geo_sums=$PWD/test/memory/testdata/geoip/SHA256SUMS
     cd "$work/geo-inputs"
     shasum -a 256 -c "$geo_sums"
 )
-docker import --platform linux/arm64 --change "LABEL axui.openwrt.owner=$owner" "$work/$rootfs" "$image" >/dev/null
-docker run --rm --init --privileged --name "$owner" --label "axui.openwrt.owner=$owner" \
+docker import --platform linux/arm64 --change "LABEL poxui.openwrt.owner=$owner" "$work/$rootfs" "$image" >/dev/null
+docker run --rm --init --privileged --name "$owner" --label "poxui.openwrt.owner=$owner" \
     -e "KP_OPENWRT_VERSION=$version" -v "$work:/binaries:ro" \
     -v "$PWD/test/netns/micro.sh:/micro.sh:ro" \
     -v "$PWD/test/openwrt/geo-service.sh:/platform-service.sh:ro" \
-    -v "$PWD/tools/axui.openwrt:/platform-controller:ro" \
+    -v "$PWD/tools/poxui.openwrt:/platform-controller:ro" \
     "$image" /bin/sh /micro.sh openwrt

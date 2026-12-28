@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/n0namenull/axui/internal/configstore"
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/configstore"
+	"github.com/n0namenull/poxui/internal/model"
 )
 
 // startRecoveryDaemon saves cfg as an earlier release would have and starts

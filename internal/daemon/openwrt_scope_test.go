@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/n0namenull/axui/internal/dnsfront"
-	"github.com/n0namenull/axui/internal/model"
-	"github.com/n0namenull/axui/internal/netfilter"
+	"github.com/n0namenull/poxui/internal/dnsfront"
+	"github.com/n0namenull/poxui/internal/model"
+	"github.com/n0namenull/poxui/internal/netfilter"
 )
 
 func TestScopedDNSDomainSelection(t *testing.T) {

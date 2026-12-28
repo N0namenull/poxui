@@ -10,11 +10,11 @@ import (
 
 	"github.com/sagernet/sing-box/adapter"
 
-	"github.com/n0namenull/axui/internal/compile"
-	"github.com/n0namenull/axui/internal/devices"
-	"github.com/n0namenull/axui/internal/journal"
-	"github.com/n0namenull/axui/internal/model"
-	"github.com/n0namenull/axui/internal/stats"
+	"github.com/n0namenull/poxui/internal/compile"
+	"github.com/n0namenull/poxui/internal/devices"
+	"github.com/n0namenull/poxui/internal/journal"
+	"github.com/n0namenull/poxui/internal/model"
+	"github.com/n0namenull/poxui/internal/stats"
 )
 
 // actorKey keeps audit attribution separate from other context values.

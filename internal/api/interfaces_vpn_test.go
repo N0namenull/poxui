@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/model"
 )
 
 const ndmWireGuardInterfacesFixture = `Interface, name = Wireguard6

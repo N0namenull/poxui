@@ -1,4 +1,4 @@
-// Package api serves the axUI HTTP API and web interface.
+// Package api serves the PoxUI HTTP API and web interface.
 //
 // Authentication accepts Authorization: Bearer or a server-side panel session.
 // The management token is loaded from api.token_file or created on first startup.
@@ -26,12 +26,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/n0namenull/axui/internal/daemon"
-	"github.com/n0namenull/axui/internal/journal"
-	"github.com/n0namenull/axui/internal/links"
-	"github.com/n0namenull/axui/internal/microgeo"
-	"github.com/n0namenull/axui/internal/model"
-	"github.com/n0namenull/axui/internal/stats"
+	"github.com/n0namenull/poxui/internal/daemon"
+	"github.com/n0namenull/poxui/internal/journal"
+	"github.com/n0namenull/poxui/internal/links"
+	"github.com/n0namenull/poxui/internal/microgeo"
+	"github.com/n0namenull/poxui/internal/model"
+	"github.com/n0namenull/poxui/internal/stats"
 )
 
 var browserOrigin = http.NewCrossOriginProtection()
@@ -100,6 +100,8 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/logout", s.logout)
 	mux.HandleFunc("GET /api/session", s.session)
 	mux.Handle("GET /api/status", s.auth(s.status))
+	mux.Handle("POST /api/geneva/pause", s.auth(s.genevaControl(true)))
+	mux.Handle("POST /api/geneva/resume", s.auth(s.genevaControl(false)))
 	mux.Handle("GET /api/config", s.auth(s.getConfig))
 	mux.Handle("PUT /api/config", s.auth(s.putConfig))
 	mux.Handle("POST /api/config/validate", s.auth(s.validateConfig))
@@ -333,6 +335,30 @@ func (s *Server) validateConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// Runtime controls require the management token even on trusted subnets.
+func (s *Server) genevaControl(paused bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !requireBrowserJSON(w, r) {
+			return
+		}
+		if !s.tokenOK(r) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"code": "panel_token_required", "error": "panel token required"})
+			return
+		}
+		var body *struct{}
+		if err := decodeJSONRequest(w, r, 1024, &body); err != nil || body == nil {
+			writeError(w, http.StatusBadRequest, "expected an empty JSON object")
+			return
+		}
+		control, ok := s.D.(interface{ SetGenevaPaused(bool) error })
+		if !ok || control.SetGenevaPaused(paused) != nil {
+			writeError(w, http.StatusServiceUnavailable, "Geneva unavailable")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	}
 }
 
 // stageGeoSnapshot accepts a raw GeoSite or GeoIP snapshot and stages it locally.

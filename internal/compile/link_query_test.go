@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/n0namenull/axui/internal/links"
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/links"
+	"github.com/n0namenull/poxui/internal/model"
 )
 
 // A saved link with a malformed query must never become a partial outbound,

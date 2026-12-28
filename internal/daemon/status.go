@@ -6,8 +6,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/n0namenull/axui/internal/model"
-	"github.com/n0namenull/axui/internal/stats"
+	"github.com/n0namenull/poxui/internal/geneva"
+	"github.com/n0namenull/poxui/internal/model"
+	"github.com/n0namenull/poxui/internal/stats"
 )
 
 // NoTokenFrom returns trusted dashboard networks from the atomic configuration
@@ -33,16 +34,17 @@ func (d *Daemon) Config() *model.Config {
 
 // Status summarizes daemon, engine, interception, and connection health for the API.
 type Status struct {
-	Started       time.Time `json:"started"`
-	Mode          string    `json:"mode"`
-	Sources       int       `json:"sources"`
-	Connections   int       `json:"connections"`
-	Groups        int       `json:"groups"`
-	Entries       int       `json:"entries"`
-	Clients       int       `json:"clients"`
-	OnlineDevices int       `json:"online_devices"`
-	DNS           string    `json:"dns"`
-	Firewall      bool      `json:"firewall"`
+	Geneva        geneva.Status `json:"geneva"`
+	Started       time.Time     `json:"started"`
+	Mode          string        `json:"mode"`
+	Sources       int           `json:"sources"`
+	Connections   int           `json:"connections"`
+	Groups        int           `json:"groups"`
+	Entries       int           `json:"entries"`
+	Clients       int           `json:"clients"`
+	OnlineDevices int           `json:"online_devices"`
+	DNS           string        `json:"dns"`
+	Firewall      bool          `json:"firewall"`
 	// OpenWrtScope is active when the scope firewall and both listeners are
 	// ready, guarded when only the fenced plan with ordinary rules is healthy,
 	// and unavailable for any other configured state. An empty value means the
@@ -65,6 +67,7 @@ func (d *Daemon) Status(ctx context.Context) Status {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	st := Status{Started: d.started, Restored: d.restored, OnlineDevices: len(d.neighbors.Unique)}
+	st.Geneva = d.geneva.Status()
 	if d.cfg == nil {
 		return st
 	}

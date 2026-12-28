@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NButton, NInput, NSelect, useMessage } from 'naive-ui'
+import { NButton, NInput, NInputNumber, NSelect, NSwitch, useMessage } from 'naive-ui'
 import { api } from '../api'
 import { disableGeoSource } from '../geoDraft'
-import { store, selectableConnections } from '../store'
+import { store, genevaConflict, selectableConnections } from '../store'
 
 const { t } = useI18n()
 const message = useMessage()
@@ -15,13 +15,31 @@ const geoUploading = reactive({ site: false, ip: false })
 const dnsConnectionOptions = computed(() => selectableConnections(cfg.value.dns.connection))
 
 const dnsRouteOptions = computed(() => [
+  { label: t('settings.legacyDNS'), value: '' },
   { label: t('features.dnsDirect'), value: 'direct' },
   { label: t('features.dnsTunnel'), value: 'connection' },
 ])
 const interceptOptions = [
-  { label: t('settings.modeRedirect'), value: 'redirect' },
-  { label: t('settings.modeTproxy'), value: 'tproxy' },
+  { label: 'REDIRECT', value: 'redirect' },
+  { label: 'TPROXY', value: 'tproxy' },
 ]
+const workerOptions = computed(() => [
+  { label: t('settings.genevaWorkers1'), value: 1 },
+  { label: t('settings.genevaWorkers2'), value: 2 },
+])
+const geneva = computed(() => cfg.value.geneva)
+
+function setGenevaEnabled(on: boolean) {
+  cfg.value.geneva = { ...(cfg.value.geneva ?? { enabled: false }), enabled: on }
+}
+
+function setGenevaWorkers(workers: number) {
+  cfg.value.geneva = { ...(cfg.value.geneva ?? { enabled: false }), workers }
+}
+
+function commitGenevaNumber(field: 'timeout_seconds' | 'cooldown_minutes', n: number | null) {
+  if (geneva.value && n !== null && Number.isInteger(n)) geneva.value[field] = n
+}
 
 function commitUpstreams(value: string) {
   cfg.value.dns.upstreams = value.split(/\r\n?|\n/).map((s) => s.trim()).filter(Boolean)
@@ -108,7 +126,7 @@ function disableGeo(source: 'site' | 'ip') {
       </div>
       <div class="row">
         <label>{{ t('settings.dnsRouteTitle') }}</label>
-        <NSelect :value="cfg.dns.route" :options="dnsRouteOptions" @update:value="setDnsRoute" />
+        <NSelect :value="cfg.dns.route ?? ''" :options="dnsRouteOptions" @update:value="setDnsRoute" />
       </div>
       <div v-if="cfg.dns.route === 'connection'" class="row">
         <label>{{ t('nav.connections') }}</label>
@@ -122,6 +140,36 @@ function disableGeo(source: 'site' | 'ip') {
         <label>{{ t('settings.intercept') }}</label>
         <NSelect v-model:value="cfg.intercept.mode" :options="interceptOptions" />
       </div>
+    </section>
+
+    <section class="block">
+      <h2>{{ t('settings.genevaTitle') }}</h2>
+      <p class="hint">{{ t('settings.genevaHint') }}</p>
+      <div class="row">
+        <label>{{ t('settings.genevaEnabled') }}</label>
+        <NSwitch :disabled="genevaConflict()" :value="geneva?.enabled ?? false" @update:value="setGenevaEnabled">
+          <template #checked>{{ t('conn.on') }}</template>
+          <template #unchecked>{{ t('conn.off') }}</template>
+        </NSwitch>
+        <span v-if="genevaConflict()">{{ t('settings.genevaConflict') }}</span>
+      </div>
+      <p v-if="geneva" class="hint">{{ t('settings.genevaDisabledNote') }}</p>
+      <template v-if="geneva">
+        <div class="row">
+          <label>{{ t('settings.genevaWorkers') }}</label>
+          <NSelect :value="geneva.workers ?? 1" :options="workerOptions" @update:value="setGenevaWorkers" />
+        </div>
+        <div class="row">
+          <label>{{ t('settings.genevaTimeout') }}</label>
+          <NInputNumber :value="geneva.timeout_seconds ?? 30" :min="5" :max="60" :precision="0"
+            @update:value="(v) => commitGenevaNumber('timeout_seconds', v)" />
+        </div>
+        <div class="row">
+          <label>{{ t('settings.genevaCooldown') }}</label>
+          <NInputNumber :value="geneva.cooldown_minutes ?? 60" :min="5" :max="1440" :precision="0"
+            @update:value="(v) => commitGenevaNumber('cooldown_minutes', v)" />
+        </div>
+      </template>
     </section>
 
     <section class="block">

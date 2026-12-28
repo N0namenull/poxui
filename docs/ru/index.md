@@ -1,5 +1,5 @@
 ---
-title: AxUI
+title: PoxUI
 hide:
   - navigation
   - toc
@@ -10,7 +10,7 @@ hide:
 <section class="kp-hero" markdown>
 <div class="kp-hero__text" markdown>
 
-![Логотип AxUI](../assets/logo.png){ .kp-hero__logo width="72" }
+![Логотип PoxUI](../assets/logo.png){ .kp-hero__logo width="72" }
 
 # Ваша сеть — ваши маршруты
 
@@ -107,7 +107,7 @@ hide:
 
 </div>
 
-AxUI также следит за своими правилами перехвата. На совместимых прошивках Keenetic/Netcraze хук netfilter запускает проверку после изменений firewall; периодический сторож работает везде, включая OpenWrt. [Как устроено восстановление правил](network-flow.md#how-firewall-rules-recover-after-a-firmware-change).
+PoxUI также следит за своими правилами перехвата. На совместимых прошивках Keenetic/Netcraze хук netfilter запускает проверку после изменений firewall; периодический сторож работает везде, включая OpenWrt. [Как устроено восстановление правил](network-flow.md#how-firewall-rules-recover-after-a-firmware-change).
 
 </section>
 
@@ -139,7 +139,7 @@ AxUI также следит за своими правилами перехва
 [Читать обзор](overview.md){ .md-button .md-button--primary }
 </div>
 
-<p class="kp-note">AxUI — экспериментальный проект. Совместимость зависит от архитектуры роутера, прошивки, возможностей ядра и состава сборки.</p>
+<p class="kp-note">PoxUI — экспериментальный проект. Совместимость зависит от архитектуры роутера, прошивки, возможностей ядра и состава сборки.</p>
 
 { .kp-note }
 

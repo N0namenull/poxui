@@ -1,22 +1,22 @@
-# Axui - awesome extended UI
+# PoxUI
 
-<img src="docs/assets/logo.png" alt="AxUI logo" width="128" align="middle">
+<img src="docs/assets/logo.png" alt="PoxUI logo" width="128" align="middle">
 
 [Russian](docs/ru/readme-ru.md)
 
-[![CI](https://github.com/n0namenull/axui/actions/workflows/ci.yml/badge.svg)](https://github.com/n0namenull/axui/actions/workflows/ci.yml)
+[![CI](https://github.com/n0namenull/poxui/actions/workflows/ci.yml/badge.svg)](https://github.com/n0namenull/poxui/actions/workflows/ci.yml)
 
-AxUI lets you route traffic through a VLESS tunnel, send it directly or block it on Keenetic/Netcraze routers with Entware and on native OpenWrt. You can set rules by device, domain, IP range or UDP port.
+PoxUI lets you route traffic through a VLESS tunnel, send it directly or block it on Keenetic/Netcraze routers with Entware and on native OpenWrt. You can set rules by device, domain, IP range or UDP port.
 
-AxUI is an independent fork of [KeenProxy](https://github.com/ordo-systems/keen-proxy). Thank you to Ordo Systems and everyone who contributed to KeenProxy for the routing logic and web panel that made AxUI possible.
+PoxUI is based on [AxUI 0.2.0](https://github.com/avatarDD/axui), a fork of [KeenProxy](https://github.com/ordo-systems/keen-proxy). Thanks to the AxUI authors, Ordo Systems and all contributors. Do not start PoxUI alongside AxUI: they share interception ports.
 
-**What changed in AxUI (2026-12-14):** To target routers with **128 MiB of RAM**, we simplified the Vue panel, reduced cache sizes and limited the embedded [sing-box-lx](https://github.com/Leadaxe/sing-box-lx) engine to one VLESS connection. AxUI is experimental. Compatibility depends on firmware and kernel modules.
+**What changed in PoxUI (2026-12-14):** To target routers with **128 MiB of RAM**, we simplified the Vue panel, reduced cache sizes and limited the embedded [sing-box-lx](https://github.com/Leadaxe/sing-box-lx) engine to one VLESS connection. PoxUI is experimental. Compatibility depends on firmware and kernel modules.
 
 A Linux CI gate checks the daemon against **64 MiB RSS and lifetime peak** in a 128 MiB container without swap under a fixed workload. This does not certify individual routers or firmware; leave headroom for other services. Builds target x86-64, 32-bit x86 with SSE2, ARM32, ARM64, and both MIPS byte orders. [Router requirements](docs/en/getting-started.md#memory-requirements)
 
-## AxUI v0.1.2 memory use with GeoSite and GeoIP
+## PoxUI v0.1.2 memory use with GeoSite and GeoIP
 
-The [Linux container test](docs/en/development.md#experimental-geosite-and-geoip) measured the AxUI daemon, not the whole router. Each mode ran three times with TCP and UDP traffic and 10 configuration changes per run. The table shows median RSS under load and the highest lifetime peak (VmHWM) across the three runs.
+The [Linux container test](docs/en/development.md#experimental-geosite-and-geoip) measured the PoxUI daemon, not the whole router. Each mode ran three times with TCP and UDP traffic and 10 configuration changes per run. The table shows median RSS under load and the highest lifetime peak (VmHWM) across the three runs.
 
 | Mode | Under load (MiB) | Peak (MiB) |
 | --- | ---: | ---: |
@@ -86,7 +86,7 @@ npm ci
 npm run dev
 ```
 
-The development server proxies `/api` to `http://127.0.0.1:8086`. Set `AXUI_URL` to use a different local backend.
+The development server proxies `/api` to `http://127.0.0.1:8086`. Set `POXUI_URL` to use a different local backend.
 
 ```sh
 make build               # Host binary with the embedded UI
@@ -103,7 +103,7 @@ CI exposes the independent **Micro 128 MiB** memory certification and the compil
 
 From v0.2.0, choose the bootstrap below or [signed Entware and OpenWrt packages](docs/en/getting-started.md#native-packages). Do not install a package over a bootstrap installation.
 
-For manual installation, download the files for your router from [GitHub Releases](https://github.com/n0namenull/axui/releases/latest) and verify them against `SHA256SUMS` before transferring them to the router.
+For manual installation, download the files for your router from [GitHub Releases](https://github.com/n0namenull/poxui/releases/latest) and verify them against `SHA256SUMS` before transferring them to the router.
 
 The bilingual documentation source is in [docs/en/](docs/en/index.md) and [docs/ru/](docs/ru/index.md), including an illustrated user guide. See [documentation build instructions](docs/en/development.md).
 
@@ -113,12 +113,12 @@ The managed installation paths are:
 
 | Item | Entware | Native OpenWrt |
 | --- | --- | --- |
-| Binary | `/opt/bin/axui` | `/usr/bin/axui` |
-| Configuration | `/opt/etc/axui/config.yaml` | `/etc/axui/config.yaml` |
-| API token on a clean install | `/opt/etc/axui/token` | `/etc/axui/token` |
-| Rule sets and derived state | `/opt/var/lib/axui/` | `/var/lib/axui/` |
-| Service | `/opt/etc/init.d/S99axui` | `/etc/init.d/axui` (procd) |
-| Release record and updater settings | `/opt/share/axui/` and `/opt/var/lib/axui/updates/` | `/usr/share/axui/` |
+| Binary | `/opt/bin/poxui` | `/usr/bin/poxui` |
+| Configuration | `/opt/etc/poxui/config.yaml` | `/etc/poxui/config.yaml` |
+| API token on a clean install | `/opt/etc/poxui/token` | `/etc/poxui/token` |
+| Rule sets and derived state | `/opt/var/lib/poxui/` | `/var/lib/poxui/` |
+| Service | `/opt/etc/init.d/S99poxui` | `/etc/init.d/poxui` (procd) |
+| Release record and updater settings | `/opt/share/poxui/` and `/opt/var/lib/poxui/updates/` | `/usr/share/poxui/` |
 
 OpenWrt `/var` is normally volatile; configuration and update preferences use persistent paths. The native starter configuration selects `br-lan`; change it if your LAN bridge has another name. Existing configuration is never rewritten to select a different bridge.
 
@@ -126,45 +126,45 @@ On a prepared Entware router, install `curl` and a CA bundle if needed. Run thes
 
 ```sh
 opkg update && opkg install curl ca-bundle ca-certificates
-curl -fsSL https://raw.githubusercontent.com/n0namenull/axui/main/tools/bootstrap.sh | /opt/bin/sh
+curl -fsSL https://raw.githubusercontent.com/n0namenull/poxui/main/tools/bootstrap.sh | /opt/bin/sh
 ```
 
-The bootstrap downloads the prebuilt `axui-micro-linux-<arch>` binary from the latest stable release and verifies the files against `SHA256SUMS`. Nothing is compiled on the router. `opkg` installs dependencies, not AxUI itself. On Entware the bootstrap installs missing `iptables` tools and registers and starts `/opt/etc/init.d/S99axui`. The first start enables LAN DNS interception even with an empty routing policy. Stop any competing interceptor first.
+The bootstrap downloads the prebuilt `poxui-micro-linux-<arch>` binary from the latest stable release and verifies the files against `SHA256SUMS`. Nothing is compiled on the router. `opkg` installs dependencies, not PoxUI itself. On Entware the bootstrap installs missing `iptables` tools and registers and starts `/opt/etc/init.d/S99poxui`. The first start enables LAN DNS interception even with an empty routing policy. Stop any competing interceptor first.
 
-After successful installation or command-line update, the bootstrap prints the panel URL when available. Run `axui --url` to display it again and `axui --key` to print the current login token from the configured token file. These commands do not start the service or generate a token; use `--config /path/to/config.yaml` for a non-default configuration. Keep token output private. See [panel access](docs/en/user-guide.md#access-the-panel).
+After successful installation or command-line update, the bootstrap prints the panel URL when available. Run `poxui --url` to display it again and `poxui --key` to print the current login token from the configured token file. These commands do not start the service or generate a token; use `--config /path/to/config.yaml` for a non-default configuration. Keep token output private. See [panel access](docs/en/user-guide.md#access-the-panel).
 
 Run the same command again to update. Existing configuration and tokens are preserved. Select a specific published release with `--version`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/n0namenull/axui/main/tools/bootstrap.sh | /opt/bin/sh -s -- --version vX.Y.Z
+curl -fsSL https://raw.githubusercontent.com/n0namenull/poxui/main/tools/bootstrap.sh | /opt/bin/sh -s -- --version vX.Y.Z
 ```
 
-Replace `vX.Y.Z` with a real release tag. The release must contain the binary, `install.sh`, `S99axui`, and `SHA256SUMS`. If assets are still publishing, retry when they are available. Check or stop the service with `/opt/etc/init.d/S99axui status` or `/opt/etc/init.d/S99axui stop`.
+Replace `vX.Y.Z` with a real release tag. The release must contain the binary, `install.sh`, `S99poxui`, and `SHA256SUMS`. If assets are still publishing, retry when they are available. Check or stop the service with `/opt/etc/init.d/S99poxui status` or `/opt/etc/init.d/S99poxui stop`.
 
-For **native OpenWrt without Entware**, install `curl` and CA certificates if they are missing, then run the bootstrap with `/bin/sh`; see the [native installation guide](docs/en/getting-started.md#native-openwrt-installation). It installs `/usr/bin/axui`, enables `/etc/init.d/axui` under procd, and supports command-line updates on all six release architectures. On install or update, a missing `flock` is installed from the configured feeds before downloading the release. On native OpenWrt the bootstrap also installs missing userspace firewall packages from the firmware's feeds: `iptables-nft`, `iptables-mod-tproxy` when the verified plan uses UDP TPROXY and support is missing, and `kmod-nft-nat` when NAT support is missing for an nft-based iptables. Package names follow the OpenWrt 24.10/25.12 family. The bootstrap preserves an existing iptables backend, does not change firewall4 configuration, and does not modify Entware. Firewall packages are added after candidate validation and before taking the service lock or stopping a running service. A package failure replaces nothing. Rollback and uninstall leave installed packages in place.
+For **native OpenWrt without Entware**, install `curl` and CA certificates if they are missing, then run the bootstrap with `/bin/sh`; see the [native installation guide](docs/en/getting-started.md#native-openwrt-installation). It installs `/usr/bin/poxui`, enables `/etc/init.d/poxui` under procd, and supports command-line updates on all six release architectures. On install or update, a missing `flock` is installed from the configured feeds before downloading the release. On native OpenWrt the bootstrap also installs missing userspace firewall packages from the firmware's feeds: `iptables-nft`, `iptables-mod-tproxy` when the verified plan uses UDP TPROXY and support is missing, and `kmod-nft-nat` when NAT support is missing for an nft-based iptables. Package names follow the OpenWrt 24.10/25.12 family. The bootstrap preserves an existing iptables backend, does not change firewall4 configuration, and does not modify Entware. Firewall packages are added after candidate validation and before taking the service lock or stopping a running service. A package failure replaces nothing. Rollback and uninstall leave installed packages in place.
 
-Native releases must also contain the checksummed `axui.openwrt` service asset. A release predating that asset cannot be installed or selected as a native rollback target.
+Native releases must also contain the checksummed `poxui.openwrt` service asset. A release predating that asset cannot be installed or selected as a native rollback target.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/n0namenull/axui/main/tools/bootstrap.sh | AXUI_PLATFORM=openwrt /bin/sh
+curl -fsSL https://raw.githubusercontent.com/n0namenull/poxui/main/tools/bootstrap.sh | POXUI_PLATFORM=openwrt /bin/sh
 ```
 
-Use `axui --key -config /etc/axui/config.yaml` and `axui --url -config /etc/axui/config.yaml` for native configuration; the standalone CLI's default configuration path remains the Entware path. Service commands are `/etc/init.d/axui status`, `start`, `stop`, and `restart`. To uninstall, rerun the native command with `/bin/sh -s -- --uninstall`; settings, tokens, and updater preferences are retained. Existing managed Entware installations on OpenWrt are not automatically migrated.
+Use `poxui --key -config /etc/poxui/config.yaml` and `poxui --url -config /etc/poxui/config.yaml` for native configuration; the standalone CLI's default configuration path remains the Entware path. Service commands are `/etc/init.d/poxui status`, `start`, `stop`, and `restart`. To uninstall, rerun the native command with `/bin/sh -s -- --uninstall`; settings, tokens, and updater preferences are retained. Existing managed Entware installations on OpenWrt are not automatically migrated.
 
 To remove an installation managed by the bootstrap:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/n0namenull/axui/main/tools/bootstrap.sh | /opt/bin/sh -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/n0namenull/poxui/main/tools/bootstrap.sh | /opt/bin/sh -s -- --uninstall
 ```
 
-This stops AxUI and removes its binary and Entware init script. It keeps the configuration, API token, logs, rule sets, and any previously installed external clients. Reinstall with the regular install command to reuse the saved settings.
+This stops PoxUI and removes its binary and Entware init script. It keeps the configuration, API token, logs, rule sets, and any previously installed external clients. Reinstall with the regular install command to reuse the saved settings.
 
 For manual or offline installation on Entware, `install.sh` copies only the binary. It preserves configuration and does not register or start the service. Copy the script and the binary for your architecture to `/opt/tmp`. For example, on ARM64:
 
 ```sh
-chmod +x /opt/tmp/axui-micro-linux-arm64
+chmod +x /opt/tmp/poxui-micro-linux-arm64
 /opt/bin/sh /opt/tmp/install.sh \
-  --binary /opt/tmp/axui-micro-linux-arm64
+  --binary /opt/tmp/poxui-micro-linux-arm64
 ```
 
 Review the installer before using it. `--without-trusttunnel` remains accepted at the installer boundary for existing updater binaries; new commands do not need it.
@@ -172,7 +172,7 @@ Review the installer before using it. `--without-trusttunnel` remains accepted a
 Enabling interception changes live LAN traffic. Back up the router configuration, retain SSH access and a tested recovery path, and avoid running competing DNS/interception tools simultaneously. Even with no selected clients, the DNS frontend intercepts LAN port 53 when enabled. Inspect a candidate configuration before starting:
 
 ```sh
-./bin/axui -dry-run -config /path/to/config.yaml
+./bin/poxui -dry-run -config /path/to/config.yaml
 ```
 
 By default, dry run prints the firewall plan, which can include local addresses. Add `-show-sensitive` to inspect the generated engine settings and rule sets. This expanded output can contain connection secrets; do not share it.
@@ -207,6 +207,6 @@ Internal work reports and local agent memories are intentionally excluded from t
 
 ## License and acknowledgements
 
-AxUI and the KeenProxy code it is based on are licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). When redistributing the software, preserve applicable copyright and license notices and meet the corresponding-source requirements. The software comes without warranty.
+PoxUI and the KeenProxy code it is based on are licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). When redistributing the software, preserve applicable copyright and license notices and meet the corresponding-source requirements. The software comes without warranty.
 
 Third-party software retains its own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). In particular, sing-box is GPL-3.0-or-later.

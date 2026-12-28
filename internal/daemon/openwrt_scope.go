@@ -9,11 +9,11 @@ import (
 	"time"
 
 	"github.com/miekg/dns"
-	"github.com/n0namenull/axui/internal/dnsfront"
-	"github.com/n0namenull/axui/internal/domaincache"
-	"github.com/n0namenull/axui/internal/engine"
-	"github.com/n0namenull/axui/internal/model"
-	"github.com/n0namenull/axui/internal/netfilter"
+	"github.com/n0namenull/poxui/internal/dnsfront"
+	"github.com/n0namenull/poxui/internal/domaincache"
+	"github.com/n0namenull/poxui/internal/engine"
+	"github.com/n0namenull/poxui/internal/model"
+	"github.com/n0namenull/poxui/internal/netfilter"
 )
 
 // openWrtScopeState values reported by Status. An empty state means the applied

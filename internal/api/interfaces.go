@@ -16,8 +16,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/n0namenull/axui/internal/daemon"
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/daemon"
+	"github.com/n0namenull/poxui/internal/model"
 )
 
 // routerInterface identifies a kernel device. Label is optional display metadata;

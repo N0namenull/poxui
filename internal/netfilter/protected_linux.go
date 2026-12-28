@@ -12,7 +12,7 @@ import (
 	"go4.org/netipx"
 	"golang.org/x/sys/unix"
 
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/model"
 )
 
 // ReadTopology snapshots the default local/main IPv4 routing view and the

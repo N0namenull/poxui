@@ -5,7 +5,7 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/n0namenull/axui/internal/devices"
+	"github.com/n0namenull/poxui/internal/devices"
 )
 
 // cachedDeviceName expires observations and prevents reuse after an address change.

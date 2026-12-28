@@ -8,7 +8,7 @@ import (
 
 	"github.com/miekg/dns"
 
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/model"
 )
 
 func finalizeTestMessage(t *testing.T, query string, lines ...string) *dns.Msg {

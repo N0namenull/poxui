@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/n0namenull/axui/internal/compile"
-	"github.com/n0namenull/axui/internal/model"
-	"github.com/n0namenull/axui/internal/netfilter"
+	"github.com/n0namenull/poxui/internal/compile"
+	"github.com/n0namenull/poxui/internal/model"
+	"github.com/n0namenull/poxui/internal/netfilter"
 )
 
 func TestTopologyReadFailureQueuesSameIngressRollback(t *testing.T) {

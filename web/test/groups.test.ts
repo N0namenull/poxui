@@ -1,6 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { groupKey, udpPortsFromText, validUdpPort } from '../src/groups.ts'
+import {
+  GENEVA_TARGETS, groupKey, hasGenevaSection, isGenevaTarget, isStrictTarget,
+  udpPortsFromText, validUdpPort,
+} from '../src/groups.ts'
 import type { Group } from '../src/types.ts'
 
 test('selection identity survives edits and differs between identical groups', () => {
@@ -16,6 +19,19 @@ test('UDP port editor requires a nonempty wholly valid list without changing inp
   assert.deepEqual(udpPortsFromText('1000-2000\n53\n'), null)
   assert.deepEqual(udpPortsFromText(' 2000 \r\n1000-1500\n'), ['2000', '1000-1500'])
   assert.equal(udpPortsFromText(' \n'), null)
+})
+
+test('Geneva targets are the reserved domain-only IDs and detect the section by presence', () => {
+  assert.deepEqual([...GENEVA_TARGETS], ['geneva', 'vpn-only', 'direct-only'])
+  assert.equal(hasGenevaSection({}), false)
+  assert.equal(hasGenevaSection({ geneva: null }), false)
+  assert.equal(hasGenevaSection({ geneva: { enabled: false } }), true)
+  assert.equal(isGenevaTarget('geneva'), true)
+  assert.equal(isGenevaTarget('direct'), false)
+  assert.equal(isStrictTarget('vpn-only'), true)
+  assert.equal(isStrictTarget('direct-only'), true)
+  assert.equal(isStrictTarget('geneva'), false)
+  assert.equal(isStrictTarget('direct'), false)
 })
 
 test('UDP port tokens use ASCII decimal bounds and exclude reserved DNS/HTTPS ports', () => {

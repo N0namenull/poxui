@@ -17,7 +17,7 @@ import { authed, session, store } from '../store'
 import { LOCALES, locale, setLocale, type Locale } from '../i18n'
 import { themeName, themePreference, type ThemePreference } from '../theme'
 import { formatBuild } from '../buildIdentity'
-import mark from '../assets/axui-mark.png'
+import mark from '../assets/poxui-mark.png'
 import DraftActions from './DraftActions.vue'
 const route = useRoute(),
   router = useRouter(),
@@ -28,12 +28,12 @@ const configLoadError = ref<string | null>(null)
 const bare = computed(() => route.meta.bare === true)
 const ready = computed(() => !booting.value && configLoadError.value === null && store.state.config !== null)
 const build = computed(() => store.state.status?.build)
-const nav = [
+const nav = computed(() => [
   { to: '/', label: t('ui.overview'), active: route.path === '/' },
   { to: '/network/connections', label: t('nav.connections'), active: route.path === '/network/connections' },
   { to: '/network/clients', label: t('nav.clients'), active: route.path.startsWith('/network/clients') },
   { to: '/lists/groups', label: t('ui.rules'), active: route.path.startsWith('/lists') },
-]
+])
 const langOptions = LOCALES.map((l) => ({ key: l.value, label: l.label }))
 const themeOptions = computed(() => [
   { key: 'dark', label: t('shell.darkTheme') },
@@ -100,8 +100,8 @@ async function logout() {
   <router-view v-if="bare" />
   <div v-else class="shell">
     <header class="topbar">
-      <router-link to="/" class="brand" aria-label="AxUI"
-        ><img :src="mark" alt="" /><b>AxUI</b></router-link
+      <router-link to="/" class="brand" aria-label="PoxUI"
+        ><img :src="mark" alt="" /><b>PoxUI</b></router-link
       >
       <nav class="desktop-nav" :aria-label="t('shell.menu')">
         <router-link
@@ -198,7 +198,7 @@ async function logout() {
         <div v-if="build" class="footer-identity">
           <span class="footer-product">
             <img :src="mark" alt="" width="16" height="16" />
-            <b>AxUI</b>
+            <b>PoxUI</b>
             <code v-if="build.version" class="footer-version">{{ build.version }}</code>
           </span>
           <code class="footer-build">{{ formatBuild(build) }}</code>

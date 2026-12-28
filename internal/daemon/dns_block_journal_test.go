@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/miekg/dns"
-	"github.com/n0namenull/axui/internal/dnsfront"
-	"github.com/n0namenull/axui/internal/journal"
-	"github.com/n0namenull/axui/internal/stats"
+	"github.com/n0namenull/poxui/internal/dnsfront"
+	"github.com/n0namenull/poxui/internal/journal"
+	"github.com/n0namenull/poxui/internal/stats"
 )
 
 func TestRecordDNSBlockNormalizesHostInRoutesJournal(t *testing.T) {

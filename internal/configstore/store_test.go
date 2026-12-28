@@ -10,15 +10,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/n0namenull/axui/internal/compile"
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/compile"
+	"github.com/n0namenull/poxui/internal/model"
 	"golang.org/x/sys/unix"
 	"gopkg.in/yaml.v3"
 )
 
 const legacyFixture = `# The installer and older versions use this full format.
 schema_version: 1
-api: {listen: '127.0.0.1:8086', token_file: '/opt/etc/axui/token'}
+api: {listen: '127.0.0.1:8086', token_file: '/opt/etc/poxui/token'}
 lan: {interface: br0, wan: eth3}
 dns:
   route: direct
@@ -162,6 +162,21 @@ func objectFiles(t *testing.T, path string) map[string][]byte {
 		files[entry.Name()] = fileBytes(t, filepath.Join(dir, entry.Name()))
 	}
 	return files
+}
+
+func TestGenevaMigration(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	putFile(t, path, []byte("geneva: {enabled: true, workers: 2}\ngroups: [{name: Site, target: geneva, entries: [site.test]}]\n"))
+	if err := Migrate(path); err != nil {
+		t.Fatal(err)
+	}
+	cfg := loadCurrent(t, path)
+	cfg.Geneva.Enabled = false
+	saveConfig(t, path, cfg)
+	prev := loadPrevious(t, path)
+	if !prev.Geneva.Active() || prev.Geneva.Workers.Or(1) != 2 || prev.Groups[0].Target != "geneva" || loadCurrent(t, path).Geneva.Active() {
+		t.Fatal("settings lost across migration or rollback")
+	}
 }
 
 func TestUDPPortGroupsSurviveManagedSaveAndLoad(t *testing.T) {
@@ -495,8 +510,8 @@ func TestUncertainSyncRetryDoesNotRotatePrevious(t *testing.T) {
 }
 
 func TestInterruptedProcessAndSharedReaderLock(t *testing.T) {
-	if action := os.Getenv("AXUI_CONFIGSTORE_TEST_ACTION"); action != "" {
-		path := os.Getenv("AXUI_CONFIGSTORE_TEST_PATH")
+	if action := os.Getenv("POXUI_CONFIGSTORE_TEST_ACTION"); action != "" {
+		path := os.Getenv("POXUI_CONFIGSTORE_TEST_PATH")
 		if action == "reader" {
 			if s, err := openStore(path, unix.LOCK_EX|unix.LOCK_NB); !errors.Is(err, unix.EWOULDBLOCK) {
 				if s != nil {
@@ -522,7 +537,7 @@ func TestInterruptedProcessAndSharedReaderLock(t *testing.T) {
 	run := func(t *testing.T, path, action string, exit int) {
 		t.Helper()
 		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestInterruptedProcessAndSharedReaderLock$")
-		cmd.Env = append(os.Environ(), "AXUI_CONFIGSTORE_TEST_ACTION="+action, "AXUI_CONFIGSTORE_TEST_PATH="+path)
+		cmd.Env = append(os.Environ(), "POXUI_CONFIGSTORE_TEST_ACTION="+action, "POXUI_CONFIGSTORE_TEST_PATH="+path)
 		out, err := cmd.CombinedOutput()
 		var child *exec.ExitError
 		if exit == 0 && err == nil || errors.As(err, &child) && child.ExitCode() == exit {

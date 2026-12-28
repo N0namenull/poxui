@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/n0namenull/axui/internal/api"
+	"github.com/n0namenull/poxui/internal/api"
 )
 
 func startPanelWithLimit(t *testing.T, maxConnections int) (string, context.CancelFunc, <-chan error) {

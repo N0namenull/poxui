@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/n0namenull/axui/internal/geoip"
+	"github.com/n0namenull/poxui/internal/geoip"
 	"gopkg.in/yaml.v3"
 )
 

@@ -36,6 +36,7 @@ func Context(ctx context.Context) context.Context {
 	direct.RegisterOutbound(out)
 	block.RegisterOutbound(out)
 	vless.RegisterOutbound(out)
+	outbound.Register[genevaOptions](out, "poxui-geneva", newGenevaOutbound)
 
 	ep := endpoint.NewRegistry()
 

@@ -4,7 +4,7 @@ import (
 	"net"
 	"testing"
 
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/model"
 	"github.com/sagernet/sing-box/adapter"
 )
 

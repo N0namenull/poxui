@@ -13,7 +13,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/n0namenull/axui/internal/geoip/geoiptest"
+	"github.com/n0namenull/poxui/internal/geoip/geoiptest"
 	"github.com/oschwald/maxminddb-golang/v2"
 )
 

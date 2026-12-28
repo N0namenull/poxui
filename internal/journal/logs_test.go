@@ -29,7 +29,7 @@ func TestReadSingBoxOversizedLineResumesAndSkipsMirror(t *testing.T) {
 	if entries[0].Source != "sing-box" || entries[0].Level != "WARN" || entries[0].Message != "outbound/fi: recovered after long line" {
 		t.Fatalf("unexpected normal entry: %+v", entries[0])
 	}
-	if entries[1].Source != "axui" || entries[1].Level != "WARN" || !strings.Contains(entries[1].Message, "exceeded") {
+	if entries[1].Source != "poxui" || entries[1].Level != "WARN" || !strings.Contains(entries[1].Message, "exceeded") {
 		t.Fatalf("unexpected oversized diagnostic entry: %+v", entries[1])
 	}
 	if mirror.String() != normal {
@@ -67,7 +67,7 @@ func TestReadSingBoxOversizedLineRateLimited(t *testing.T) {
 	if entries[0].Source != "sing-box" || entries[0].Message != "still alive" {
 		t.Fatalf("unexpected normal entry: %+v", entries[0])
 	}
-	if entries[1].Source != "axui" || entries[1].Level != "WARN" {
+	if entries[1].Source != "poxui" || entries[1].Level != "WARN" {
 		t.Fatalf("unexpected diagnostic entry: %+v", entries[1])
 	}
 	if mirror.String() != "WARN still alive\n" {
@@ -193,7 +193,7 @@ func TestReadSingBoxTerminalReadErrorUnblocksPipeWriter(t *testing.T) {
 	if len(entries) != 2 {
 		t.Fatalf("expected 2 entries (first WARN + terminal ERROR), got %d: %+v", len(entries), entries)
 	}
-	if entries[0].Source != "axui" || entries[0].Level != "ERROR" || !strings.Contains(entries[0].Message, "stopped") {
+	if entries[0].Source != "poxui" || entries[0].Level != "ERROR" || !strings.Contains(entries[0].Message, "stopped") {
 		t.Fatalf("unexpected terminal diagnostic: %+v", entries[0])
 	}
 	if entries[1].Source != "sing-box" || entries[1].Message != "before failure" {
@@ -224,7 +224,7 @@ func TestReadSingBoxPersistentErrorExhaustsRetries(t *testing.T) {
 		t.Fatal("expected reader to be closed after terminal error")
 	}
 	entries := j.Find(Query{}, nil).Entries
-	if len(entries) != 1 || entries[0].Source != "axui" || entries[0].Level != "ERROR" || !strings.Contains(entries[0].Message, "persistent read error") {
+	if len(entries) != 1 || entries[0].Source != "poxui" || entries[0].Level != "ERROR" || !strings.Contains(entries[0].Message, "persistent read error") {
 		t.Fatalf("unexpected entries: %+v", entries)
 	}
 }
@@ -254,7 +254,7 @@ func TestReadSingBoxLineLimitBoundary(t *testing.T) {
 	if entries[0].Source != "sing-box" || entries[0].Message != "tail" {
 		t.Fatalf("unexpected tail entry: %+v", entries[0])
 	}
-	if entries[1].Source != "axui" || entries[1].Level != "WARN" {
+	if entries[1].Source != "poxui" || entries[1].Level != "WARN" {
 		t.Fatalf("unexpected oversized diagnostic: %+v", entries[1])
 	}
 	if entries[2].Source != "sing-box" || entries[2].Level != "WARN" || entries[2].Message != strings.Repeat("a", 27) {

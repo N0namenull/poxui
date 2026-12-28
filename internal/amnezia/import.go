@@ -14,8 +14,8 @@ import (
 	"io"
 	"strings"
 
-	"github.com/n0namenull/axui/internal/awg"
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/awg"
+	"github.com/n0namenull/poxui/internal/model"
 )
 
 const (

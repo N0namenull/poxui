@@ -70,7 +70,7 @@ jobs:
             -f ref="refs/tags/$tag" -f sha="$sha" --silent
           id=$(gh api --method POST "repos/$GITHUB_REPOSITORY/releases" \
             -f tag_name="$tag" -f target_commitish="$sha" \
-            -f name="AxUI $tag" -F draft=true -F prerelease=false \
+            -f name="PoxUI $tag" -F draft=true -F prerelease=false \
             --jq .id)
           echo "id=$id" >> "$GITHUB_OUTPUT"
           echo "releases_created=true" >> "$GITHUB_OUTPUT"
@@ -141,16 +141,16 @@ jobs:
         id: contract
         run: |
           test "$(git rev-parse HEAD)" = "$RELEASE_REVISION"
-          if [[ -f tools/axui.openwrt ]]; then
+          if [[ -f tools/poxui.openwrt ]]; then
             echo 'native=true' >> "$GITHUB_OUTPUT"
           else
             if [[ "$RECOVERY" != true ]]; then
-              echo 'Draft releases require tools/axui.openwrt in the tagged source.' >&2
+              echo 'Draft releases require tools/poxui.openwrt in the tagged source.' >&2
               exit 1
             fi
             echo 'native=false' >> "$GITHUB_OUTPUT"
           fi
-          if [[ -f tools/S99axui ]]; then
+          if [[ -f tools/S99poxui ]]; then
             echo 'entware_controller=true' >> "$GITHUB_OUTPUT"
           else
             test "$RECOVERY" = true
@@ -164,7 +164,7 @@ jobs:
           else
             echo 'sbom=false' >> "$GITHUB_OUTPUT"
           fi
-          # AxUI is a fresh repository: every release builds the six-architecture
+          # PoxUI is a fresh repository: every release builds the six-architecture
           # Micro payload. There are no legacy layouts to detect.
           architectures='amd64 386 armv5 arm64 mipsle mipsbe'
           echo "architectures=$architectures" >> "$GITHUB_OUTPUT"
@@ -220,14 +220,14 @@ jobs:
         run: |
           source_dir=$(mktemp -d)
           trap 'rm -rf "$source_dir"' EXIT
-          export SOURCE_ROOT="$source_dir/axui-${RELEASE_TAG#v}"
+          export SOURCE_ROOT="$source_dir/poxui-${RELEASE_TAG#v}"
           mkdir -p "$SOURCE_ROOT"
           git archive HEAD | tar -xf - -C "$SOURCE_ROOT"
           git ls-tree -r --name-only -z HEAD > "$SOURCE_ROOT/.release-source-files"
           tar --sort=name --mtime="$(git show -s --format=%cI HEAD)" \
             --owner=0 --group=0 --numeric-owner -cf - \
-            -C "$source_dir" "axui-${RELEASE_TAG#v}" \
-            | gzip -n > dist/axui-source.tar.gz
+            -C "$source_dir" "poxui-${RELEASE_TAG#v}" \
+            | gzip -n > dist/poxui-source.tar.gz
           cp tools/install.sh dist/install.sh
           service_assets=(install.sh)
           if [[ "$RELEASE_BOOTSTRAP" == true ]]; then
@@ -236,20 +236,20 @@ jobs:
           else
             rm -f dist/bootstrap.sh
           fi
-          if [ -f tools/S99axui ]; then
-            cp tools/S99axui dist/S99axui
-            service_assets+=(S99axui)
+          if [ -f tools/S99poxui ]; then
+            cp tools/S99poxui dist/S99poxui
+            service_assets+=(S99poxui)
           fi
-          if [ -f tools/axui.openwrt ]; then
-            cp tools/axui.openwrt dist/axui.openwrt
-            service_assets+=(axui.openwrt)
+          if [ -f tools/poxui.openwrt ]; then
+            cp tools/poxui.openwrt dist/poxui.openwrt
+            service_assets+=(poxui.openwrt)
           fi
           sbom_assets=()
           if [[ "$RELEASE_SBOM" == true ]]; then
-            bash tools/generate-sbom.sh dist dist/axui.spdx.json "$RELEASE_TAG"
-            sbom_assets+=(axui.spdx.json)
+            bash tools/generate-sbom.sh dist dist/poxui.spdx.json "$RELEASE_TAG"
+            sbom_assets+=(poxui.spdx.json)
           else
-            rm -f dist/axui.spdx.json
+            rm -f dist/poxui.spdx.json
           fi
           notices=(LICENSE THIRD_PARTY_NOTICES.md PRESET_SOURCES.md)
           cp "${notices[@]}" dist/
@@ -269,27 +269,27 @@ jobs:
           tar --sort=name --mtime="$(git show -s --format=%cI HEAD)" \
             --owner=0 --group=0 --numeric-owner -cf - \
             -C dist "${notices[@]}" LICENSES \
-            | gzip -n > dist/axui-notices.tar.gz
+            | gzip -n > dist/poxui-notices.tar.gz
           cd dist
           binaries=()
           mapfile -t architectures < <(printf '%s\n' "$RELEASE_ARCHITECTURES" | tr ' ' '\n' | LC_ALL=C sort)
           variants=('micro-')
           for variant in "${variants[@]}"; do
             for arch in "${architectures[@]}"; do
-              binaries+=("axui-${variant}linux-$arch")
+              binaries+=("poxui-${variant}linux-$arch")
             done
           done
           actual=()
           # Without nullglob an unmatched pattern stays literal and breaks the
           # strict comparison for tags that ship no router payload.
-          for file in axui-micro-linux-*; do
+          for file in poxui-micro-linux-*; do
             [ -e "$file" ] || continue
-            case "$file" in axui-linux-test) continue ;; esac
+            case "$file" in poxui-linux-test) continue ;; esac
             actual+=("$file")
           done
           test "$(printf '%s\n' "${actual[@]}" | LC_ALL=C sort)" = "$(printf '%s\n' "${binaries[@]}" | LC_ALL=C sort)"
-          sha256sum "${binaries[@]}" axui-source.tar.gz \
-            axui-notices.tar.gz "${service_assets[@]}" "${sbom_assets[@]}" BUILD_INFO.txt > SHA256SUMS
+          sha256sum "${binaries[@]}" poxui-source.tar.gz \
+            poxui-notices.tar.gz "${service_assets[@]}" "${sbom_assets[@]}" BUILD_INFO.txt > SHA256SUMS
       - name: Retain the exact release payload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -299,15 +299,15 @@ jobs:
           compression-level: 0
           retention-days: 14
           path: |
-            dist/axui-micro-linux-*
-            dist/axui-source.tar.gz
-            dist/axui-notices.tar.gz
+            dist/poxui-micro-linux-*
+            dist/poxui-source.tar.gz
+            dist/poxui-notices.tar.gz
             dist/install.sh
             dist/bootstrap.sh
-            dist/S99axui
-            dist/axui.openwrt
+            dist/S99poxui
+            dist/poxui.openwrt
             dist/BUILD_INFO.txt
-            dist/axui.spdx.json
+            dist/poxui.spdx.json
             dist/SHA256SUMS
 
   publish:

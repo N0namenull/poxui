@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/n0namenull/axui/internal/trusttunnel"
+	"github.com/n0namenull/poxui/internal/trusttunnel"
 )
 
 // Outbound is a raw sing-box outbound object whose tag is assigned during compilation.

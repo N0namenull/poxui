@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { NButton, NCard, NInput, NAlert } from 'naive-ui'
 import { KeyRound } from '@lucide/vue'
-import mark from '../assets/axui-mark.png'
+import mark from '../assets/poxui-mark.png'
 import { api } from '../api'
 import { store } from '../store'
 
@@ -44,10 +44,10 @@ async function submit() {
 <template>
   <div class="login">
     <NCard class="box" :bordered="false">
-      <div class="brand"><img :src="mark" alt="" width="36" height="36" /><b>AxUI</b></div>
+      <div class="brand"><img :src="mark" alt="" width="36" height="36" /><b>PoxUI</b></div>
       <h2>{{ t('login.title') }}</h2>
       <i18n-t keypath="login.hint" tag="p" class="muted">
-        <template #file><span class="mono">/opt/etc/axui/token</span></template>
+        <template #file><span class="mono">/opt/etc/poxui/token</span></template>
       </i18n-t>
       <form @submit.prevent="submit">
         <NInput v-model:value="token" type="password" show-password-on="click" :placeholder="t('login.token')" size="large" autofocus>

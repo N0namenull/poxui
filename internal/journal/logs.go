@@ -40,7 +40,7 @@ func (h *Handler) Handle(ctx context.Context, r slog.Record) error {
 			add(a)
 		}
 		r.Attrs(add)
-		h.J.Add(Entry{Time: r.Time, Level: levelName(r.Level), Source: "axui", Message: b.String()})
+		h.J.Add(Entry{Time: r.Time, Level: levelName(r.Level), Source: "poxui", Message: b.String()})
 	}
 	return h.Handler.Handle(ctx, r)
 }
@@ -143,7 +143,7 @@ func readSingBox(r io.Reader, j *Journal, mirror io.Writer, opt singBoxReaderOpt
 			msg = fmt.Sprintf("sing-box log line exceeded %d bytes and was dropped (%d earlier oversized lines suppressed)", opt.maxLineBytes, suppressed)
 		}
 		if j != nil {
-			j.Add(Entry{Time: now, Level: "WARN", Source: "axui", Message: msg})
+			j.Add(Entry{Time: now, Level: "WARN", Source: "poxui", Message: msg})
 		}
 		lastWarn = now
 		suppressed = 0
@@ -223,7 +223,7 @@ func readSingBox(r io.Reader, j *Journal, mirror io.Writer, opt singBoxReaderOpt
 				j.Add(Entry{
 					Time:    opt.now(),
 					Level:   "ERROR",
-					Source:  "axui",
+					Source:  "poxui",
 					Message: fmt.Sprintf("sing-box log collection stopped: %v", err),
 				})
 			}

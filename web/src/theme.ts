@@ -10,7 +10,7 @@ media.addEventListener('change', (e) => {
 })
 const saved = (() => {
   try {
-    return localStorage.getItem('axui-theme')
+    return localStorage.getItem('poxui-theme')
   } catch {
     return null
   }
@@ -27,7 +27,7 @@ export const themeName = computed(() =>
 )
 watch(themePreference, (value) => {
   try {
-    localStorage.setItem('axui-theme', value)
+    localStorage.setItem('poxui-theme', value)
   } catch {
     /* Private mode */
   }

@@ -78,19 +78,19 @@ def build(dest, root, hooks, version, arch, depends, keys) -> Path:
             raise ValueError(f'unsupported IPK entry: {path}')
         entries[path.relative_to(root).as_posix()] = path, mode
 
-    control = f'''Package: axui
+    control = f'''Package: poxui
 Version: {version}-1
 Depends: {', '.join(depends)}
 Section: net
 Priority: optional
-Maintainer: AxUI maintainers
+Maintainer: PoxUI maintainers
 License: GPL-3.0-only
-URL: https://github.com/N0namenull/axui
+URL: https://github.com/N0namenull/poxui
 Architecture: {arch}
 Installed-Size: {installed_size}
-Description: AxUI Micro selective routing with a local web panel
+Description: PoxUI Micro selective routing with a local web panel
 '''.encode('ascii')
-    package = dest / f'axui_{version}-1_{arch}.ipk'
+    package = dest / f'poxui_{version}-1_{arch}.ipk'
     with tempfile.TemporaryDirectory() as tmp:
         metadata = Path(tmp) / 'control.tar.gz'
         data = Path(tmp) / 'data.tar.gz'
@@ -124,6 +124,6 @@ def index(dest, keys):
     output = dest / 'Packages'
     output.write_bytes(data)
     signature = dest / 'Packages.sig'
-    subprocess.run(['usign', '-S', '-s', keys / 'axui.sec', '-m', output, '-x', signature], check=True)
-    subprocess.run(['usign', '-V', '-p', keys / 'axui.pub', '-m', output, '-x', signature], check=True)
+    subprocess.run(['usign', '-S', '-s', keys / 'poxui.sec', '-m', output, '-x', signature], check=True)
+    subprocess.run(['usign', '-V', '-p', keys / 'poxui.pub', '-m', output, '-x', signature], check=True)
     (dest / 'Packages.gz').write_bytes(gzip.compress(data, mtime=0))

@@ -27,8 +27,8 @@ class ReleaseFilesTest(unittest.TestCase):
 
     def test_controller_replaced_even_with_matching_api_digest(self):
         validate(self.root, 'v1.2.3', self.revision, self.assets)
-        self.put('axui.openwrt', b'different controller')
-        with self.assertRaisesRegex(ValueError, 'axui.openwrt'):
+        self.put('poxui.openwrt', b'different controller')
+        with self.assertRaisesRegex(ValueError, 'poxui.openwrt'):
             validate(self.root, 'v1.2.3', self.revision, self.assets)
 
     def test_duplicate_manifest_entry(self):

@@ -1,6 +1,6 @@
 # Security and sensitive reports
 
-AxUI changes router DNS, firewall, and traffic routing. It is experimental, and the repository does not yet promise a supported-version window or security response time.
+PoxUI changes router DNS, firewall, and traffic routing. It is experimental, and the repository does not yet promise a supported-version window or security response time.
 
 The [threat model](docs/en/threat-model.md) ([Russian](docs/ru/threat-model.md)) describes protected assets, trust boundaries, existing controls, and known residual risks.
 
@@ -12,7 +12,7 @@ A useful private report includes the affected commit, build tags, router archite
 
 ## Automated checks
 
-Pull requests, pushes to `main`, and daily scheduled runs scan reachable Go code, the pinned Go standard library, and production frontend packages for known vulnerabilities. The daily run also rescans the source of the latest published release. CodeQL analyzes Go, TypeScript/Vue, and workflow files where Advanced Security is available; otherwise it is skipped and reports that no analysis ran (see [security scanning](docs/en/development.md#security-scanning)). New releases publish an SPDX SBOM (`axui.spdx.json`) listed in their checksums. It has build provenance only when the release run attested its payload; a draft resumed from a later `main` commit publishes without new attestations (see [release provenance](docs/en/getting-started.md#verify-release-provenance)). These checks find known issues; they do not certify the absence of vulnerabilities. See [security scanning](docs/en/development.md#security-scanning).
+Pull requests, pushes to `main`, and daily scheduled runs scan reachable Go code, the pinned Go standard library, and production frontend packages for known vulnerabilities. The daily run also rescans the source of the latest published release. CodeQL analyzes Go, TypeScript/Vue, and workflow files where Advanced Security is available; otherwise it is skipped and reports that no analysis ran (see [security scanning](docs/en/development.md#security-scanning)). New releases publish an SPDX SBOM (`poxui.spdx.json`) listed in their checksums. It has build provenance only when the release run attested its payload; a draft resumed from a later `main` commit publishes without new attestations (see [release provenance](docs/en/getting-started.md#verify-release-provenance)). These checks find known issues; they do not certify the absence of vulnerabilities. See [security scanning](docs/en/development.md#security-scanning).
 
 ## Protect configuration and access
 

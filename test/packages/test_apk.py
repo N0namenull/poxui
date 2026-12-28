@@ -11,11 +11,11 @@ import apk
 
 def generate_keys(directory):
     directory.mkdir()
-    private = directory / 'axui.key'
+    private = directory / 'poxui.key'
     subprocess.run(['openssl', 'genpkey', '-algorithm', 'EC', '-pkeyopt',
                     'ec_paramgen_curve:prime256v1', '-out', private], check=True)
     subprocess.run(['openssl', 'pkey', '-in', private, '-pubout',
-                    '-out', directory / 'axui.pem'], check=True)
+                    '-out', directory / 'poxui.pem'], check=True)
 
 
 def metadata(path):
@@ -33,16 +33,16 @@ class ApkTest(unittest.TestCase):
         generate_keys(self.keys)
         self.root = self.work / 'root'
         self.files = {
-            'usr/lib/axui/axui': b'\x7fELF\x00\xff\x01' * 4096,
-            'usr/lib/axui/init.d/axui': b'#!/bin/sh /etc/rc.common\nUSE_PROCD=1\n',
-            'usr/lib/axui/package-owner': b'apk\n',
-            'lib/upgrade/keep.d/axui': b'/etc/axui/\n',
+            'usr/lib/poxui/poxui': b'\x7fELF\x00\xff\x01' * 4096,
+            'usr/lib/poxui/init.d/poxui': b'#!/bin/sh /etc/rc.common\nUSE_PROCD=1\n',
+            'usr/lib/poxui/package-owner': b'apk\n',
+            'lib/upgrade/keep.d/poxui': b'/etc/poxui/\n',
         }
         for name, data in self.files.items():
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
-            path.chmod(0o755 if name.startswith('usr/') and path.name == 'axui' else 0o644)
+            path.chmod(0o755 if name.startswith('usr/') and path.name == 'poxui' else 0o644)
         self.hooks = {hook: f'#!/bin/sh\necho {hook}\n'.encode()
                       for hook in ('preinst', 'postinst', 'prerm', 'postrm')}
         self.depends = ['iptables-nft', 'kmod-nft-nat']
@@ -58,15 +58,15 @@ class ApkTest(unittest.TestCase):
         apk.index(self.dest, self.keys)
         trusted = self.work / 'trusted'
         trusted.mkdir()
-        (trusted / 'axui.pem').write_bytes((self.keys / 'axui.pem').read_bytes())
+        (trusted / 'poxui.pem').write_bytes((self.keys / 'poxui.pem').read_bytes())
         subprocess.run(['apk', 'verify', '--keys-dir', trusted, self.index, self.package], check=True)
         packages = metadata(self.index)['packages']
         self.assertCountEqual([pkg['version'] for pkg in packages], ['1.2.3-r1', '1.2.4-r1'])
         for pkg in packages:
-            self.assertEqual(pkg['name'], 'axui')
+            self.assertEqual(pkg['name'], 'poxui')
             self.assertEqual(pkg['arch'], 'mipsel_24kc')
             self.assertCountEqual(pkg['depends'], self.depends)
-            self.assertTrue((self.dest / f"axui-{pkg['version']}.apk").is_file())
+            self.assertTrue((self.dest / f"poxui-{pkg['version']}.apk").is_file())
 
         package = metadata(self.package)
         self.assertEqual(package['scripts'], {
@@ -109,6 +109,6 @@ class ApkTest(unittest.TestCase):
     def test_builder_requires_matching_public_key(self):
         other = self.work / 'other'
         generate_keys(other)
-        (self.keys / 'axui.pem').write_bytes((other / 'axui.pem').read_bytes())
+        (self.keys / 'poxui.pem').write_bytes((other / 'poxui.pem').read_bytes())
         with self.assertRaises(subprocess.CalledProcessError):
             self.build('1.2.4')

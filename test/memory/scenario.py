@@ -219,7 +219,7 @@ class ProcSampler:
 
 
 class Fixture:
-    chain_prefix = "AXUI"
+    chain_prefix = "POXUI"
 
     def __init__(self, args, directory, cleanup):
         self.args, self.directory, self.cleanup = args, directory, cleanup
@@ -313,7 +313,7 @@ class Fixture:
         save_json(server_path, server)
         (self.directory / "token").write_text(self.token + "\n")
         self.launch(self.wan, "sbserver", self.args.server, server_path)
-        self.daemon = self.launch(self.router, "axui", self.args.binary,
+        self.daemon = self.launch(self.router, "poxui", self.args.binary,
                                   "-config", config_path, "-rule-sets", self.directory / "rule-sets", "-watch", "1s",
                                   "-iptables", "/usr/sbin/iptables", "-iptables-restore", "/usr/sbin/iptables-restore")
         wait_for(lambda: self.ready(), 30, "daemon API and interception readiness")
@@ -631,7 +631,7 @@ def run(args):
     cleanup = Cleanup()
     # Keep live IPC on the container filesystem, not a host bind mount.
     # Atomic state publication must not depend on host file-sharing semantics.
-    directory = Path("/tmp") / ("axui-memory-" + uuid.uuid4().hex)
+    directory = Path("/tmp") / ("poxui-memory-" + uuid.uuid4().hex)
     preserved = False
     def preserve():
         nonlocal preserved

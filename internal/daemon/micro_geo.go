@@ -4,8 +4,8 @@ import (
 	"context"
 	"io"
 
-	"github.com/n0namenull/axui/internal/microgeo"
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/microgeo"
+	"github.com/n0namenull/poxui/internal/model"
 )
 
 // preparedGeo holds the immutable expansion used by an activation transaction.

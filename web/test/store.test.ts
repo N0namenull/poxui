@@ -10,7 +10,7 @@ register('./local-ts-resolver.mjs', import.meta.url)
 Object.defineProperty(globalThis, 'document', { configurable: true, value: { documentElement: {} } })
 // Runtime-selected module boundary: the store's i18n startup requires the
 // document shim installed above, so a static import cannot work here.
-const { authed, store } = await import('../src/store.ts').finally(() => {
+const { authed, store, normalize, groupTargetOptions, selectableTargets, targetLabel } = await import('../src/store.ts').finally(() => {
   Reflect.deleteProperty(globalThis, 'document')
 })
 
@@ -517,6 +517,26 @@ test('restoring the saved draft while a confirmation is pending drops it', async
   assert.equal(store.state.tokenRequired, false)
   await assert.rejects(store.applyWithToken('secret'))
   assert.equal(sent.length, 1)
+})
+
+test('normalize keeps an older config without a Geneva section and preserves one it carries', () => {
+  const legacy = config()
+  const c = normalize(legacy)
+  assert.equal('geneva' in c, false)
+  assert.equal('geneva' in legacy, false)
+  const withSection = normalize({ ...config(), geneva: { enabled: false } })
+  assert.deepEqual(withSection.geneva, { enabled: false })
+})
+
+test('only groups offer Geneva and legacy IDs remain connection targets', () => {
+  const draft = store.state.config!
+  const values = (options: { value: string }[]) => options.map(o => o.value)
+  assert.deepEqual(values(groupTargetOptions()).slice(0, 3), ['geneva', 'vpn-only', 'direct-only'])
+  assert.equal(values(selectableTargets()).includes('geneva'), false)
+  assert.equal(draft.geneva, undefined)
+  draft.connections = [{ id: 'geneva', type: 'link', name: 'Legacy', link: 'vless://legacy' }]
+  assert.equal(targetLabel('geneva'), 'Legacy')
+  assert.deepEqual(values(groupTargetOptions()), ['geneva', 'direct', 'block'])
 })
 
 test('a refusal is not queued when the draft was restored during that Apply', async (t) => {

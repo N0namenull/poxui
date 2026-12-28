@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/n0namenull/axui/internal/configstore"
-	"github.com/n0namenull/axui/internal/microgeo"
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/configstore"
+	"github.com/n0namenull/poxui/internal/microgeo"
+	"github.com/n0namenull/poxui/internal/model"
 )
 
 func TestMicroGeoActivationAndRefresh(t *testing.T) {

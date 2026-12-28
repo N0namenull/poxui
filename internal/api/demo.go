@@ -7,10 +7,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/n0namenull/axui/internal/daemon"
-	"github.com/n0namenull/axui/internal/journal"
-	"github.com/n0namenull/axui/internal/model"
-	"github.com/n0namenull/axui/internal/stats"
+	"github.com/n0namenull/poxui/internal/daemon"
+	"github.com/n0namenull/poxui/internal/geneva"
+	"github.com/n0namenull/poxui/internal/journal"
+	"github.com/n0namenull/poxui/internal/model"
+	"github.com/n0namenull/poxui/internal/stats"
 )
 
 // Demo implements the Micro daemon API for offline UI development. Configuration
@@ -60,6 +61,12 @@ func (d *Demo) Status(context.Context) daemon.Status {
 		Started: d.started, Mode: string(d.cfg.Intercept.Mode), Connections: len(d.cfg.Connections),
 		Groups: len(d.cfg.Groups), Clients: len(d.cfg.Clients), OnlineDevices: len(d.cfg.Clients),
 		DNS: d.cfg.DNS.Listen, Firewall: true, ConfigRevision: d.cfg.Revision,
+	}
+	st.Geneva = geneva.EmptyStatus()
+	if d.cfg.Geneva.Active() {
+		st.Geneva.State = "unavailable"
+		st.Geneva.Reason = "platform"
+		st.Geneva.Workers = d.cfg.Geneva.Workers.Or(1)
 	}
 	for _, group := range d.cfg.Groups {
 		st.Entries += len(group.Entries)

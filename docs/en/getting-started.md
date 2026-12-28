@@ -2,21 +2,29 @@
 
 For current releases, use the bootstrap for [OpenWrt](#native-openwrt-installation) or [Entware](#install-or-update-from-github). [Native packages](#native-packages) are a separate installation method, not an update to run over the bootstrap.
 
-**Upgrading to AxUI 0.1.2.** This release adapts fixes from [KeenProxy 1.1.1](https://github.com/ordo-systems/keen-proxy/releases/tag/v1.1.1). Back up your configuration and any local Geo snapshots. An invalid GeoIP database can prevent routing from starting. Replace the snapshot or disable its rules and apply the configuration. Micro still supports one VLESS connection; do not import a full KeenProxy configuration.
+**Before installation.** PoxUI inherits fixes from AxUI and [KeenProxy 1.1.1](https://github.com/ordo-systems/keen-proxy/releases/tag/v1.1.1). Back up your configuration and any local Geo snapshots. An invalid GeoIP database can prevent routing from starting. Replace the snapshot or disable its rules and apply the configuration. Micro supports one VLESS connection; do not import a full KeenProxy configuration.
 
-On OpenWrt and Entware, pass `--no-pkg-install` to the 0.1.2 bootstrap to prevent automatic package installation. If a dependency is missing, the installer stops before replacing the running service. Install the reported packages manually and retry. Omit the flag for the usual automatic setup.
+On OpenWrt and Entware, pass `--no-pkg-install` to the bootstrap to prevent automatic package installation. If a dependency is missing, the installer stops before replacing the running service. Install the reported packages manually and retry. Omit the flag for the usual automatic setup.
+
+## Automatic route selection
+
+Use a 256 MiB router for Geneva. Stop AxUI before starting PoxUI. In Settings, enable Geneva and Apply. This observes new IPv4 HTTP/80 and HTTPS/443 connections in Split after explicit rules, even with no groups. Keep clients on the router's DNS: a fresh DNS answer and readable Host or SNI are required. DNS still uses the selected resolver and tunnel policy. Direct probes and Geneva reveal your public IP to the site; use **VPN only** to prevent them.
+
+An initial connection may fail. Two direct failures followed by success through VLESS on the same address confirm a path difference, not its cause. Without a working VPN, two other recently reachable networks allow only one short attempt per site per day. Certificate errors, DNS errors and a general outage are not proof of blocking. A **Geneva → VPN** group starts checks on first use and stays on VPN (blocked without it) until a direct path or strategy works. **VPN only** beats **Direct only**; global blocks win. Use domain suffixes, not IPs, in these groups. Off, Full and existing explicit routes keep their normal behavior.
+
+Set one or two workers, a 5–60 second search timeout and a 5–1440 minute cooldown. Monitor shows detections and fallback status. Pause cancels queued and running checks without changing the saved configuration or working strategies. Resume waits for new traffic. Searches are limited to four starts and two minutes per hour. Availability requires NFQUEUE, conntrack accounting, mark/CT/connbytes support, free queues 320–322 and an executable temporary filesystem. Missing prerequisites do not disable VLESS. The router does not download the helper.
 
 ## OpenWrt support { #experimental-openwrt-support }
 
-AxUI Micro targets OpenWrt and Keenetic/Netcraze routers with **128 MiB of total RAM** and enough storage for the binary and its data. It supports one VLESS connection; see [Memory requirements](#memory-requirements) for what the Linux gate actually tests. Micro builds target x86-64 (`amd64`, baseline v1), 32-bit x86 (`386`, requires SSE2), ARM32 (ARMv5 or later, soft float, suffix `armv5`), ARM64 (`arm64`), little-endian MIPS (`mipsle`, soft float), and big-endian MIPS (`mipsbe`, soft float).
+PoxUI Micro targets OpenWrt and Keenetic/Netcraze routers with **128 MiB of total RAM** and enough storage for the binary and its data. It supports one VLESS connection; see [Memory requirements](#memory-requirements) for what the Linux gate actually tests. Micro builds target x86-64 (`amd64`, baseline v1), 32-bit x86 (`386`, requires SSE2), ARM32 (ARMv5 or later, soft float, suffix `armv5`), ARM64 (`arm64`), little-endian MIPS (`mipsle`, soft float), and big-endian MIPS (`mipsbe`, soft float).
 
 Native OpenWrt installation and command-line updates use the system shell and procd, without Entware. Both native OpenWrt and Entware support the six release architectures listed above. The native bootstrap installs missing userspace firewall packages from the feeds configured in the firmware: `iptables-nft`, which provides `iptables` and `iptables-restore`; `iptables-mod-tproxy` when the verified candidate plan uses UDP TPROXY and support is missing; and `kmod-nft-nat` when NAT support is missing for an nft-based iptables. Package names follow the OpenWrt 24.10/25.12 family, and the installer only refreshes package indexes when a dependency is missing. It does not change firewall4 configuration, replace an existing iptables backend, or modify Entware. The interception runtime still requires kernel Netfilter support. Verify interception with a test client on your firmware, especially on systems using firewall4. This does not add a native nftables backend. [OpenWrt netfilter documentation](https://openwrt.org/docs/guide-user/firewall/netfilter_iptables/netfilter_management)
 
-The optional NDM netfilter hook is specific to compatible Keenetic/Netcraze firmware and remains unchanged. On OpenWrt without NDM it stays disabled and creates no NDM hook or event files. On a managed native OpenWrt installation, the running daemon can instead subscribe read-only to nftables netlink events for table, chain, and rule additions and deletions in the `inet fw4` table; a firewall start, restart, or reload can produce them. The observer ignores set updates, other tables and families, and AxUI's own iptables rules. It only schedules the same serialized rule check as the watchdog. It uses the kernel interface directly, runs no external command, requires no additional package, and does not write rules or configuration, reload the firewall, or restart the engine; no UCI section, firewall include, or script file is installed. If the kernel or permissions do not provide these notifications, the daemon keeps running and the watchdog remains the only trigger. The watchdog continues checking every 30 seconds by default in every case. Even when notifications are available, AxUI still uses compatible iptables tools and does not gain a native firewall4/nftables backend. See [firewall recovery](network-flow.md#how-firewall-rules-recover-after-a-firmware-change).
+The optional NDM netfilter hook is specific to compatible Keenetic/Netcraze firmware and remains unchanged. On OpenWrt without NDM it stays disabled and creates no NDM hook or event files. On a managed native OpenWrt installation, the running daemon can instead subscribe read-only to nftables netlink events for table, chain, and rule additions and deletions in the `inet fw4` table; a firewall start, restart, or reload can produce them. The observer ignores set updates, other tables and families, and PoxUI's own iptables rules. It only schedules the same serialized rule check as the watchdog. It uses the kernel interface directly, runs no external command, requires no additional package, and does not write rules or configuration, reload the firewall, or restart the engine; no UCI section, firewall include, or script file is installed. If the kernel or permissions do not provide these notifications, the daemon keeps running and the watchdog remains the only trigger. The watchdog continues checking every 30 seconds by default in every case. Even when notifications are available, PoxUI still uses compatible iptables tools and does not gain a native firewall4/nftables backend. See [firewall recovery](network-flow.md#how-firewall-rules-recover-after-a-firmware-change).
 
 ### Native OpenWrt installation
 
-These instructions require a published Micro release. Check for `axui-micro-linux-<arch>` on the release page before running the installer. A successful branch build does not publish an installable release, and an older Full/Lite release cannot substitute for Micro.
+These instructions require a published Micro release. Check for `poxui-micro-linux-<arch>` on the release page before running the installer. A successful branch build does not publish an installable release, and an older Full/Lite release cannot substitute for Micro.
 
 Keep SSH/LAN recovery access, back up the configuration, and stop competing DNS/traffic interceptors. The service starts LAN DNS interception on its first start. Ensure enough persistent overlay storage for the binary, a staged replacement, and a rollback copy; `/tmp` free space alone is not sufficient.
 
@@ -40,28 +48,28 @@ This checks the architecture, free space, available memory, procd, and the HTTPS
 Then run as root:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/n0namenull/axui/main/tools/bootstrap.sh | AXUI_PLATFORM=openwrt /bin/sh
+curl -fsSL https://raw.githubusercontent.com/n0namenull/poxui/main/tools/bootstrap.sh | POXUI_PLATFORM=openwrt /bin/sh
 ```
 
-The bootstrap installs `/usr/bin/axui`, enables `/etc/init.d/axui` for boot through procd, and starts the service. It verifies checksums and validates the configuration before replacing a running version. On native OpenWrt it then installs any missing firewall packages, still before it takes the service lock or stops a running service; if package installation fails, nothing is replaced. After that, it verifies TPROXY support again when the plan uses UDP interception and stops before replacing anything if the tools are still unavailable. Packages installed by a run are not rolled back: if a later step fails and the previous files and service are restored, those packages remain installed. A bootstrap shipped with an older release may not install packages; if it stops because firewall tools are missing, rerun the current command-line bootstrap. A failed startup triggers restoration of the previous files and service. Micro embeds VLESS; no external helper is needed.
+The bootstrap installs `/usr/bin/poxui`, enables `/etc/init.d/poxui` for boot through procd, and starts the service. It verifies checksums and validates the configuration before replacing a running version. On native OpenWrt it then installs any missing firewall packages, still before it takes the service lock or stops a running service; if package installation fails, nothing is replaced. After that, it verifies TPROXY support again when the plan uses UDP interception and stops before replacing anything if the tools are still unavailable. Packages installed by a run are not rolled back: if a later step fails and the previous files and service are restored, those packages remain installed. A bootstrap shipped with an older release may not install packages; if it stops because firewall tools are missing, rerun the current command-line bootstrap. A failed startup triggers restoration of the previous files and service. Micro embeds VLESS; no external helper is needed.
 
-The clean configuration is `/etc/axui/config.yaml`, with `api.token_file: /etc/axui/token` and `lan.interface: br-lan`. Change the bridge name if your firmware differs. Existing configurations and tokens are preserved. The CLI retains Entware defaults, so pass the native configuration explicitly:
+The clean configuration is `/etc/poxui/config.yaml`, with `api.token_file: /etc/poxui/token` and `lan.interface: br-lan`. Change the bridge name if your firmware differs. Existing configurations and tokens are preserved. The CLI retains Entware defaults, so pass the native configuration explicitly:
 
 ```sh
-axui --url -config /etc/axui/config.yaml
-axui --key -config /etc/axui/config.yaml
-/etc/init.d/axui status
+poxui --url -config /etc/poxui/config.yaml
+poxui --key -config /etc/poxui/config.yaml
+/etc/init.d/poxui status
 ```
 
 Use the same bootstrap command to update. Append `-s -- --version vX.Y.Z` to `/bin/sh` to choose a release; append `-s -- --uninstall` to stop and disable the native service and remove its binary/init script while retaining settings. Uninstall does not remove packages installed by the bootstrap. Release installation, updates and rollback are managed from the command line; the panel does not manage releases or schedule updates.
 
-With a local copy of the script, `AXUI_PLATFORM=openwrt /bin/sh ./bootstrap.sh --uninstall` needs no network and installs no packages.
+With a local copy of the script, `POXUI_PLATFORM=openwrt /bin/sh ./bootstrap.sh --uninstall` needs no network and installs no packages.
 
-Native release transactions require the checksummed `axui.openwrt` asset. Older releases without it are not valid native installation or rollback targets; rejection leaves the running version unchanged. Release records and update preferences live persistently under `/usr/share/axui/`; rule sets, logs, and derived state under `/var/lib/axui/` are normally volatile on OpenWrt.
+Native release transactions require the checksummed `poxui.openwrt` asset. Older releases without it are not valid native installation or rollback targets; rejection leaves the running version unchanged. Release records and update preferences live persistently under `/usr/share/poxui/`; rule sets, logs, and derived state under `/var/lib/poxui/` are normally volatile on OpenWrt.
 
 Keep private copies of the configuration, token and exact installed binaries off the router for recovery.
 
-Automatic detection preserves an existing managed Entware installation rather than migrating it on an OpenWrt host. `AXUI_PLATFORM=openwrt` explicitly selects native installation; do not run native and Entware instances simultaneously. The remaining router-preparation and Entware shell commands below describe the Entware path only.
+Automatic detection preserves an existing managed Entware installation rather than migrating it on an OpenWrt host. `POXUI_PLATFORM=openwrt` explicitly selects native installation; do not run native and Entware instances simultaneously. The remaining router-preparation and Entware shell commands below describe the Entware path only.
 
 ## Prepare the router
 
@@ -69,7 +77,7 @@ Automatic detection preserves an existing managed Entware installation rather th
 
 - **CPU.** The installer supports the six release architectures listed above. Use a matching Linux userspace; 32-bit x86 requires SSE2. For MIPS, confirm the byte order with the package architecture or the model guide.
 - **Firmware.** Use a Keenetic or Netcraze model with Open Package support (OPKG), an Entware shell, and compatible `iptables` tools. TCP interception uses REDIRECT. UDP interception in `tproxy` mode also requires kernel TPROXY support and policy routing.
-- **Storage.** Use an external USB drive for Entware and AxUI. Compare the release binary size with the free space on `/opt` and leave room for Entware, the configuration and a rollback copy.
+- **Storage.** Use an external USB drive for Entware and PoxUI. Compare the release binary size with the free space on `/opt` and leave room for Entware, the configuration and a rollback copy.
 - **RAM.** Micro targets **128 MiB of total router RAM**. Check available memory with your usual router services running; reserve headroom for firmware, the engine, and connections. Monitor memory during the first test with your own configuration. See [Memory requirements](#memory-requirements).
 
 **Recommended firmware component.** Enable **Kernel modules for Netfilter** alongside OPKG if your model offers it. It supplies kernel support for packet filtering used by `iptables`; the Entware commands are a separate prerequisite. Check the component list for your exact model. [KeeneticOS component reference](https://support.keenetic.com/hopper/kn-3810/en/16327-os-component-description.html)
@@ -92,7 +100,7 @@ The dedicated `memory` check measures the daemon under a fixed workload in a Lin
 | Method | How it works |
 | --- | --- |
 | **USB drive (recommended)** | A standard USB flash drive that your router recognizes is sufficient if it has enough space. Prepare an ext4 partition as described below, enable OPKG, then place the installer archive for your model in the partition's `install` folder. Select that partition in OPKG Package Manager. [Keenetic USB guide](https://support.keenetic.com/hopper-se/kn-3812/en/20980-installing-the-entware-repository-on-a-usb-drive.html) |
-| **Internal storage (not recommended)** | Available on selected models and firmware versions. The built-in partition can leave little room for updates and a rollback copy. If you use it, check free space on `/opt` before installing AxUI. The vendor guide covers setup from OPKG Package Manager, the CLI, and an installer archive. [Keenetic internal storage guide](https://support.keenetic.com/titan/kn-1811/en/18482-installing-opkg-entware-in-the-router-s-internal-memory.html) |
+| **Internal storage (not recommended)** | Available on selected models and firmware versions. The built-in partition can leave little room for updates and a rollback copy. If you use it, check free space on `/opt` before installing PoxUI. The vendor guide covers setup from OPKG Package Manager, the CLI, and an installer archive. [Keenetic internal storage guide](https://support.keenetic.com/titan/kn-1811/en/18482-installing-opkg-entware-in-the-router-s-internal-memory.html) |
 
 **Prepare the USB drive on the router.** On supported models running KeeneticOS or NetcrazeOS 5.1 or later, enable the **Ext filesystem** component and the **EXT4 filesystem utilities** in the firmware component settings. Connect the drive and open **Management → Storage & Devices**. Choose **Format** for the partition you want to use, then select **EXT4**. Formatting erases the selected partition, so back up its files first. If the router does not offer this feature, format the drive as ext4 on a computer. [Keenetic formatting guide](https://support.keenetic.com/hero/kn-1013/en/100924-formatting-and-checking-a-file-system-on-a-usb-drive.html)
 
@@ -100,7 +108,7 @@ The linked manuals use specific models as examples. Use the components and insta
 
 ### Verify the environment
 
-After Entware setup, connect to the Entware shell from the LAN and change its initial password. Back up the router settings and keep local access for recovery. Run these read-only checks before copying AxUI:
+After Entware setup, connect to the Entware shell from the LAN and change its initial password. Back up the router settings and keep local access for recovery. Run these read-only checks before copying PoxUI:
 
 ```sh
 uname -m
@@ -126,15 +134,15 @@ opkg update && opkg install curl ca-bundle ca-certificates
 
 On install or update, the bootstrap uses `flock` from the shell environment, including the BusyBox applet. If it is missing, the bootstrap installs it from the configured Entware feed before downloading a release.
 
-Stop competing traffic or DNS interception services before installation. AxUI begins intercepting LAN DNS when the daemon starts, including with the starter configuration. Run:
+Stop competing traffic or DNS interception services before installation. PoxUI begins intercepting LAN DNS when the daemon starts, including with the starter configuration. Run:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/n0namenull/axui/main/tools/bootstrap.sh | /opt/bin/sh
+curl -fsSL https://raw.githubusercontent.com/n0namenull/poxui/main/tools/bootstrap.sh | /opt/bin/sh
 ```
 
-By default, the bootstrap installs GitHub's latest published stable release, not a version still being prepared on `main`. It downloads a prebuilt release binary and does not compile anything on the router; `opkg` fetches dependencies (`curl`, a CA bundle, and `iptables` tools) but never AxUI itself. It detects the CPU, selects the `axui-micro-linux-<arch>` asset, verifies the release files against `SHA256SUMS`, installs missing Entware `iptables` tools, creates a starter configuration if needed, and registers and starts `S99axui`. Older releases that only carry `axui-lite-linux-*` assets are rejected before the working installation is replaced. After installation and command-line updates, the installer prints the panel URL when the binary can determine it. Run `axui --key` in the router's Entware shell to display the current token; the installer never prints it automatically. See [panel access](user-guide.md#access-the-panel).
+By default, the bootstrap installs GitHub's latest published stable release, not a version still being prepared on `main`. It downloads a prebuilt release binary and does not compile anything on the router; `opkg` fetches dependencies (`curl`, a CA bundle, and `iptables` tools) but never PoxUI itself. It detects the CPU, selects the `poxui-micro-linux-<arch>` asset, verifies the release files against `SHA256SUMS`, installs missing Entware `iptables` tools, creates a starter configuration if needed, and registers and starts `S99poxui`. Older releases that only carry `poxui-lite-linux-*` assets are rejected before the working installation is replaced. After installation and command-line updates, the installer prints the panel URL when the binary can determine it. Run `poxui --key` in the router's Entware shell to display the current token; the installer never prints it automatically. See [panel access](user-guide.md#access-the-panel).
 
-On a clean install, the bootstrap creates `/opt/etc/axui/config.yaml` with a starter configuration and AxUI fills in defaults when it loads the file. Starting with `v1.0.0`, the daemon manages the split configuration storage described in [back up and restore settings](user-guide.md#yaml-backups). The daemon generates the login token on first startup if the token file is missing. `axui --key` reads the existing configured `api.token_file` without generating a replacement. The default path is `/opt/etc/axui/token`. On older releases without the flag, read that file (or your custom token path) directly. `axui --url` displays the configured access URL again; if an older binary or unavailable LAN address prevents discovery, the installer reports that limitation without rolling back a successful installation.
+On a clean install, the bootstrap creates `/opt/etc/poxui/config.yaml` with a starter configuration and PoxUI fills in defaults when it loads the file. Starting with `v1.0.0`, the daemon manages the split configuration storage described in [back up and restore settings](user-guide.md#yaml-backups). The daemon generates the login token on first startup if the token file is missing. `poxui --key` reads the existing configured `api.token_file` without generating a replacement. The default path is `/opt/etc/poxui/token`. On older releases without the flag, read that file (or your custom token path) directly. `poxui --url` displays the configured access URL again; if an older binary or unavailable LAN address prevents discovery, the installer reports that limitation without rolling back a successful installation.
 
 Run the same command to update. Your configuration and token are preserved. The installer stages and validates the candidate before stopping the managed service. If the new service fails its startup check, it attempts to restore the previous files and restart the previous service. A manually started instance must be stopped before the installer can take over.
 
@@ -145,12 +153,12 @@ For releases from `v0.10.2`, the installer can retry once with the selected rele
 To choose a release, replace `vX.Y.Z` with a published tag. Releases without the Micro asset and saved configurations that request unsupported features are rejected before the working installation is replaced.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/n0namenull/axui/main/tools/bootstrap.sh | /opt/bin/sh -s -- --version vX.Y.Z
+curl -fsSL https://raw.githubusercontent.com/n0namenull/poxui/main/tools/bootstrap.sh | /opt/bin/sh -s -- --version vX.Y.Z
 ```
 
-The tag must have installer assets and checksums attached. If publication is still in progress, wait for the assets and rerun the command. Service commands are `status`, `start`, `stop`, and `restart` on `/opt/etc/init.d/S99axui`. See the root README for manual installation. [Installation reference](https://github.com/n0namenull/axui#configuration-and-router-installation)
+The tag must have installer assets and checksums attached. If publication is still in progress, wait for the assets and rerun the command. Service commands are `status`, `start`, `stop`, and `restart` on `/opt/etc/init.d/S99poxui`. See the root README for manual installation. [Installation reference](https://github.com/n0namenull/poxui#configuration-and-router-installation)
 
-On Entware, the service tries to raise the daemon's open-file limit to at least 8192 at startup, keeping any higher limits. If the system does not allow the increase, the service warns and still starts. To confirm the effective limit, check `Max open files` in `/proc/<PID>/limits` for the AxUI process.
+On Entware, the service tries to raise the daemon's open-file limit to at least 8192 at startup, keeping any higher limits. If the system does not allow the increase, the service warns and still starts. To confirm the effective limit, check `Max open files` in `/proc/<PID>/limits` for the PoxUI process.
 
 ### Verify release provenance
 
@@ -159,10 +167,10 @@ Releases published from a new draft after build provenance was introduced carry 
 To verify a downloaded file on a workstation with the GitHub CLI, resolve the release tag to its commit and require that exact workflow, branch, and commit:
 
 ```sh
-commit=$(gh api repos/n0namenull/axui/commits/refs/tags/vX.Y.Z --jq .sha) &&
+commit=$(gh api repos/n0namenull/poxui/commits/refs/tags/vX.Y.Z --jq .sha) &&
 printf '%s\n' "$commit" | grep -Eqx '[0-9a-f]{40}' &&
-gh attestation verify axui-micro-linux-arm64 --repo n0namenull/axui \
-  --cert-identity https://github.com/n0namenull/axui/.github/workflows/release.yml@refs/heads/main \
+gh attestation verify poxui-micro-linux-arm64 --repo n0namenull/poxui \
+  --cert-identity https://github.com/n0namenull/poxui/.github/workflows/release.yml@refs/heads/main \
   --source-ref refs/heads/main --source-digest "$commit"
 ```
 
@@ -170,26 +178,26 @@ Replace `vX.Y.Z` and the file name as needed. The chain stops if the tag lookup 
 
 Resuming a draft from a later `main` commit creates no new attestations. Files that the original run signed before its upload failed still verify with those attestations; any other file in such a release has none. A matching `SHA256SUMS` entry then only shows that the file matches the release's checksum list, not that it was built by the release workflow.
 
-Releases that include `axui.spdx.json` also ship an SPDX software bill of materials for all binaries and the embedded panel. Verify it with the same command, then feed it to an SBOM-aware scanner, for example `grype sbom:axui.spdx.json`. See [Software bill of materials](development.md#software-bill-of-materials).
+Releases that include `poxui.spdx.json` also ship an SPDX software bill of materials for all binaries and the embedded panel. Verify it with the same command, then feed it to an SBOM-aware scanner, for example `grype sbom:poxui.spdx.json`. See [Software bill of materials](development.md#software-bill-of-materials).
 
 ## Native packages
 
-Starting with `v0.2.0`, signed packages are published after the [attested binary release](#verify-release-provenance). Check the [current feed version](https://n0namenull.github.io/axui-packages/version.txt) before switching. Packages contain the release binary and service script, not a second build. The feed serves the current release and, after the second publication, one older snapshot under `previous/`.
+Starting with `v0.2.0`, signed packages are published after the [attested binary release](#verify-release-provenance). Check the [current feed version](https://n0namenull.github.io/poxui-packages/version.txt) before switching. Packages contain the release binary and service script, not a second build. The feed serves the current release and, after the second publication, one older snapshot under `previous/`.
 
 ### Before switching installation methods
 
-Keep SSH access from the LAN. Before migration, upgrade or removal, isolate client traffic: it can bypass AxUI while the service is stopped. Save a private off-router copy of the **entire** `/opt/etc/axui/` (Entware) or `/etc/axui/` (OpenWrt) directory, any external token and Geo snapshots, the installed binary and service script. Record the working release tag and boot settings. Check free space for both the download and installed files.
+Keep SSH access from the LAN. Before migration, upgrade or removal, isolate client traffic: it can bypass PoxUI while the service is stopped. Save a private off-router copy of the **entire** `/opt/etc/poxui/` (Entware) or `/etc/poxui/` (OpenWrt) directory, any external token and Geo snapshots, the installed binary and service script. Record the working release tag and boot settings. Check free space for both the download and installed files.
 
-Choose **one owner**. Do not mix Entware with native OpenWrt, force an overwrite, or delete `package-owner` under `/opt/share/axui/` or `/usr/share/axui/`. If switching from bootstrap, first confirm that the signed feed has your version and architecture. Then use a trusted local copy of `tools/bootstrap.sh` to uninstall on the same platform, keeping settings:
+Choose **one owner**. Do not mix Entware with native OpenWrt, force an overwrite, or delete `package-owner` under `/opt/share/poxui/` or `/usr/share/poxui/`. If switching from bootstrap, first confirm that the signed feed has your version and architecture. Then use a trusted local copy of `tools/bootstrap.sh` to uninstall on the same platform, keeping settings:
 
 - Entware: `/opt/bin/sh ./bootstrap.sh --uninstall`
-- OpenWrt: `AXUI_PLATFORM=openwrt /bin/sh ./bootstrap.sh --uninstall`
+- OpenWrt: `POXUI_PLATFORM=openwrt /bin/sh ./bootstrap.sh --uninstall`
 
 Proceed only after successful removal. Run the following commands as root for **one** platform. Stop on any error or unexpected version. Never disable TLS or signature checks.
 
 ### Entware: verified local IPK
 
-Stock Entware `opkg` may not verify repository signatures. **Do not add this feed to `opkg.conf` or install a downloaded IPK directly.** Use the AxUI client from trusted `main`. Check `opkg print-architecture` against the table; the client selects the directory under `entware/`, not by `uname -m`.
+Stock Entware `opkg` may not verify repository signatures. **Do not add this feed to `opkg.conf` or install a downloaded IPK directly.** Use the PoxUI client from trusted `main`. Check `opkg print-architecture` against the table; the client selects the directory under `entware/`, not by `uname -m`.
 
 | Entware architecture | Directory |
 | --- | --- |
@@ -203,17 +211,17 @@ Install the prerequisites from your usual Entware repositories. Download and rev
 
 ```sh
 opkg update && opkg install curl ca-bundle ca-certificates openssl-util iptables
-work=$(mktemp -d /opt/tmp/axui.XXXXXX) && cd "$work" &&
-curl -fsSL --proto '=https' -o axui-entware.sh https://raw.githubusercontent.com/n0namenull/axui/main/tools/packages/axui-entware.sh
+work=$(mktemp -d /opt/tmp/poxui.XXXXXX) && cd "$work" &&
+curl -fsSL --proto '=https' -o poxui-entware.sh https://raw.githubusercontent.com/n0namenull/poxui/main/tools/packages/poxui-entware.sh
 ```
 
 In that directory, replace `vX.Y.Z` with the exact published tag for **both installation and updates**:
 
 ```sh
-/opt/bin/sh axui-entware.sh vX.Y.Z
+/opt/bin/sh poxui-entware.sh vX.Y.Z
 ```
 
-The client pins the SHA-256 of `keys/axui.pem` (shown below), verifies `Packages.pem.sig` over the uncompressed `Packages` with OpenSSL, and checks the package name, architecture, version `X.Y.Z-1` and IPK SHA-256 before handing a local file to `opkg`. A different tag is not permission to install whatever version is available.
+The client pins the SHA-256 of `keys/poxui.pem` (shown below), verifies `Packages.pem.sig` over the uncompressed `Packages` with OpenSSL, and checks the package name, architecture, version `X.Y.Z-1` and IPK SHA-256 before handing a local file to `opkg`. A different tag is not permission to install whatever version is available.
 
 ### OpenWrt: signed package repositories
 
@@ -231,18 +239,18 @@ Run **one** setup block once. It checks the public key file's SHA-256 against th
   . /etc/openwrt_release
   case "$DISTRIB_RELEASE" in 24.10.*) ;; *) exit 1 ;; esac
   grep -Eq '^option[[:space:]]+check_signature([[:space:]]+1)?[[:space:]]*$' /etc/opkg.conf
-  test ! -e /etc/opkg/axui.conf
-  base=https://n0namenull.github.io/axui-packages
+  test ! -e /etc/opkg/poxui.conf
+  base=https://n0namenull.github.io/poxui-packages
   key=$(mktemp)
   trap 'rm -f "$key"' EXIT
-  curl -fsS "$base/keys/axui.pub" -o "$key"
+  curl -fsS "$base/keys/poxui.pub" -o "$key"
   printf '%s  %s\n' 3f4ff666648e3a4496f044708076dc7f2b964c56a336040260307ef4be2cedac "$key" | sha256sum -c -
   opkg-key add "$key"
-  printf 'src/gz axui %s/openwrt/24.10/%s\n' "$base" "$DISTRIB_ARCH" > /etc/opkg/axui.conf
+  printf 'src/gz poxui %s/openwrt/24.10/%s\n' "$base" "$DISTRIB_ARCH" > /etc/opkg/poxui.conf
 )
 ```
 
-Run `opkg update && test -s /var/opkg-lists/axui && opkg list axui`. Check that `Packages.sig` passed verification and `X.Y.Z-1` is the release you expect. `opkg update` can return success even when it discards a bad index. Install with `opkg install axui`; for updates refresh and check the index again, then run `opkg upgrade axui`.
+Run `opkg update && test -s /var/opkg-lists/poxui && opkg list poxui`. Check that `Packages.sig` passed verification and `X.Y.Z-1` is the release you expect. `opkg update` can return success even when it discards a bad index. Install with `opkg install poxui`; for updates refresh and check the index again, then run `opkg upgrade poxui`.
 
 **OpenWrt 25.12 (`apk` v3, EC P-256 key shared with the Entware client):**
 
@@ -251,67 +259,67 @@ Run `opkg update && test -s /var/opkg-lists/axui && opkg list axui`. Check that 
   set -eu
   . /etc/openwrt_release
   case "$DISTRIB_RELEASE" in 25.12.*) ;; *) exit 1 ;; esac
-  test ! -e /etc/apk/repositories.d/axui.list
-  test ! -e /etc/apk/keys/axui.pem
-  base=https://n0namenull.github.io/axui-packages
+  test ! -e /etc/apk/repositories.d/poxui.list
+  test ! -e /etc/apk/keys/poxui.pem
+  base=https://n0namenull.github.io/poxui-packages
   key=$(mktemp)
   trap 'rm -f "$key"' EXIT
-  curl -fsS "$base/keys/axui.pem" -o "$key"
+  curl -fsS "$base/keys/poxui.pem" -o "$key"
   printf '%s  %s\n' 2261ff4b6814c696f8e1e03fbeec3a698e1ddc2fc9021ba2514bf6b136ed98b8 "$key" | sha256sum -c -
-  cp "$key" /etc/apk/keys/axui.pem
-  printf '%s/openwrt/25.12/%s/packages.adb\n' "$base" "$DISTRIB_ARCH" > /etc/apk/repositories.d/axui.list
+  cp "$key" /etc/apk/keys/poxui.pem
+  printf '%s/openwrt/25.12/%s/packages.adb\n' "$base" "$DISTRIB_ARCH" > /etc/apk/repositories.d/poxui.list
 )
 ```
 
-Run `apk update && apk policy axui` and check for the expected `X.Y.Z-r1`. `apk` verifies both `packages.adb` and the APK. Install with `apk add axui`; for updates refresh and check the index again, then run `apk add --upgrade axui`. If an ownership conflict leaves a registered APK without an active installation, use `apk del axui` to remove it before resolving the conflict.
+Run `apk update && apk policy poxui` and check for the expected `X.Y.Z-r1`. `apk` verifies both `packages.adb` and the APK. Install with `apk add poxui`; for updates refresh and check the index again, then run `apk add --upgrade poxui`. If an ownership conflict leaves a registered APK without an active installation, use `apk del poxui` to remove it before resolving the conflict.
 
 ### Start the packaged service
 
-A fresh package creates missing starter settings but **does not start AxUI or enable it at boot**. Review `config.yaml`, especially the LAN interface. Stop competing DNS and traffic interceptors: the starter configuration intercepts LAN DNS on port 53 on first start, even with no routing groups.
+A fresh package creates missing starter settings but **does not start PoxUI or enable it at boot**. Review `config.yaml`, especially the LAN interface. Stop competing DNS and traffic interceptors: the starter configuration intercepts LAN DNS on port 53 on first start, even with no routing groups.
 
 **Entware** (run the non-executable script through the shell):
 
 ```sh
-/opt/bin/axui --dry-run --config /opt/etc/axui/config.yaml &&
-/opt/bin/sh /opt/etc/init.d/S99axui start &&
-/opt/bin/sh /opt/etc/init.d/S99axui status
+/opt/bin/poxui --dry-run --config /opt/etc/poxui/config.yaml &&
+/opt/bin/sh /opt/etc/init.d/S99poxui start &&
+/opt/bin/sh /opt/etc/init.d/S99poxui status
 ```
 
 **OpenWrt**:
 
 ```sh
-/usr/bin/axui --dry-run --config /etc/axui/config.yaml --rule-sets /var/lib/axui/rule-sets &&
-/etc/init.d/axui start &&
-/etc/init.d/axui status
+/usr/bin/poxui --dry-run --config /etc/poxui/config.yaml --rule-sets /var/lib/poxui/rule-sets &&
+/etc/init.d/poxui start &&
+/etc/init.d/poxui status
 ```
 
-Use `axui --url` and `axui --key` privately; on OpenWrt append `--config /etc/axui/config.yaml` to each. Check the [panel](user-guide.md#access-the-panel) and test DNS over UDP and TCP and actual client routing. A running process or accessible panel alone does not prove interception. Only then enable autostart if wanted:
+Use `poxui --url` and `poxui --key` privately; on OpenWrt append `--config /etc/poxui/config.yaml` to each. Check the [panel](user-guide.md#access-the-panel) and test DNS over UDP and TCP and actual client routing. A running process or accessible panel alone does not prove interception. Only then enable autostart if wanted:
 
 | Platform | Enable at boot | Disable at boot | Stop now |
 | --- | --- | --- | --- |
-| Entware | `chmod 755 /opt/etc/init.d/S99axui` | `chmod 644 /opt/etc/init.d/S99axui` | `/opt/bin/sh /opt/etc/init.d/S99axui stop` |
-| OpenWrt | `/etc/init.d/axui enable` | `/etc/init.d/axui disable` | `/etc/init.d/axui stop` |
+| Entware | `chmod 755 /opt/etc/init.d/S99poxui` | `chmod 644 /opt/etc/init.d/S99poxui` | `/opt/bin/sh /opt/etc/init.d/S99poxui stop` |
+| OpenWrt | `/etc/init.d/poxui enable` | `/etc/init.d/poxui disable` | `/etc/init.d/poxui stop` |
 
 Upgrades preserve the running and autostart settings. Recheck status, DNS and routing after each change before reconnecting clients.
 
 ### Remove a package or roll back
 
-On Entware, to return to the **previous published package** without changing owners, run `/opt/bin/sh axui-entware.sh --rollback vX.Y.Z` with the exact previous tag. This uses the signed `previous/` snapshot, not an arbitrary older release.
+On Entware, to return to the **previous published package** without changing owners, run `/opt/bin/sh poxui-entware.sh --rollback vX.Y.Z` with the exact previous tag. This uses the signed `previous/` snapshot, not an arbitrary older release.
 
-To remove the package or return to bootstrap, stop AxUI and use `opkg remove axui` on Entware or OpenWrt 24.10, or `apk del axui` on OpenWrt 25.12. This keeps your settings, token and local Geo snapshots. If retiring the OpenWrt feed, also remove only the files added above: `/etc/opkg/axui.conf` and `/etc/opkg/keys/f47bb4bcb933df36`, or `/etc/apk/repositories.d/axui.list` and `/etc/apk/keys/axui.pem`.
+To remove the package or return to bootstrap, stop PoxUI and use `opkg remove poxui` on Entware or OpenWrt 24.10, or `apk del poxui` on OpenWrt 25.12. This keeps your settings, token and local Geo snapshots. If retiring the OpenWrt feed, also remove only the files added above: `/etc/opkg/poxui.conf` and `/etc/opkg/keys/f47bb4bcb933df36`, or `/etc/apk/repositories.d/poxui.list` and `/etc/apk/keys/poxui.pem`.
 
 For rollback to a known-good bootstrap release, confirm package removal succeeded, restore compatible settings from the backup if needed, then use the saved tag in place of `vX.Y.Z`. The bootstrap starts the service and enables autostart:
 
 - Entware: `/opt/bin/sh ./bootstrap.sh --version vX.Y.Z`
-- OpenWrt: `AXUI_PLATFORM=openwrt /bin/sh ./bootstrap.sh --version vX.Y.Z`
+- OpenWrt: `POXUI_PLATFORM=openwrt /bin/sh ./bootstrap.sh --version vX.Y.Z`
 
 ## Updates and recovery { #updates-and-recovery }
 
-The panel does not manage releases. For [native packages](#native-packages), use the package instructions above. For bootstrap installations, use the same command-line bootstrap for installation, update and rollback. Keep a private off-router copy of the configuration, token, exact installed binary and service controller. For native OpenWrt, retain the matching `axui.openwrt` asset.
+The panel does not manage releases. For [native packages](#native-packages), use the package instructions above. For bootstrap installations, use the same command-line bootstrap for installation, update and rollback. Keep a private off-router copy of the configuration, token, exact installed binary and service controller. For native OpenWrt, retain the matching `poxui.openwrt` asset.
 
 Select the destination with `--version vX.Y.Z`. For a scripted update or rollback, also pass `--expect-current vX.Y.Z`; a missing or mismatched installation record aborts before replacement. The installer validates the configuration and target files before replacing the running version and restores the previous files and service when startup fails. It rejects incompatible legacy configurations instead of discarding unsupported settings.
 
-The installer downloads and verifies release files while the old service is running. Before stopping it, the installer tries to block forwarded IPv4 traffic and, when IPv6 forwarding is enabled, IPv6 traffic. The router remains reachable from the LAN. Add `--require-guard` to fail before replacement if the required guard cannot be installed; without it, a missing guard is a warning and traffic in that address family can bypass AxUI during restart.
+The installer downloads and verifies release files while the old service is running. Before stopping it, the installer tries to block forwarded IPv4 traffic and, when IPv6 forwarding is enabled, IPv6 traffic. The router remains reachable from the LAN. Add `--require-guard` to fail before replacement if the required guard cannot be installed; without it, a missing guard is a warning and traffic in that address family can bypass PoxUI during restart.
 
 Automatic rollback handles reported installer errors; it is not a crash-safe transaction. After power loss or a forced kill during replacement, isolate client traffic, retain staged recovery files and rerun the current bootstrap from the LAN with a known-good tag. If the same installed files are already present, the bootstrap does not restart a healthy service. A panel reachable in `management-only` mode does not prove active interception.
 
@@ -321,18 +329,18 @@ On OpenWrt, disable software and hardware flow offloading and reload the firewal
 
 Follow the [user guide](user-guide.md): add the VLESS link, create a small domain/IP group, choose a network/client policy and Apply. Verify routing and DNS from a test device.
 
-Before starting a manually configured installation, run `axui --dry-run --config /path/to/config.yaml` to validate it and print the firewall plan without applying it. On native OpenWrt, add `--rule-sets /var/lib/axui/rule-sets`. The plan can show local addresses. Add `--show-sensitive` only when raw engine configuration is required; its output can contain connection secrets and private routing data.
+Before starting a manually configured installation, run `poxui --dry-run --config /path/to/config.yaml` to validate it and print the firewall plan without applying it. On native OpenWrt, add `--rule-sets /var/lib/poxui/rule-sets`. The plan can show local addresses. Add `--show-sensitive` only when raw engine configuration is required; its output can contain connection secrets and private routing data.
 
 ## Uninstall
 
 For a [native package](#native-packages), use the package manager. To uninstall a bootstrap installation, run from the Entware root shell:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/n0namenull/axui/main/tools/bootstrap.sh | /opt/bin/sh -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/n0namenull/poxui/main/tools/bootstrap.sh | /opt/bin/sh -s -- --uninstall
 ```
 
 With a local copy of the script, `/opt/bin/sh ./bootstrap.sh --uninstall` needs no network and installs no packages. If `flock` is absent, offline uninstall uses the older locking method and does not reclaim any existing installer or service lock.
 
-The command stops the managed service and removes `/opt/bin/axui` and `/opt/etc/init.d/S99axui`. It preserves `/opt/etc/axui/` (including the configuration files and token) and `/opt/var/lib/axui/` (logs and derived state). Run the regular installer again to reuse your settings.
+The command stops the managed service and removes `/opt/bin/poxui` and `/opt/etc/init.d/S99poxui`. It preserves `/opt/etc/poxui/` (including the configuration files and token) and `/opt/var/lib/poxui/` (logs and derived state). Run the regular installer again to reuse your settings.
 
-If a retained forwarding guard cannot be removed, uninstall returns an error and attempts to restore the previous installation, including its running and autostart state. If the firewall tools also fail to restore protection, forwarded traffic may bypass AxUI until interception starts. Fix the firewall-tool error before retrying from the LAN.
+If a retained forwarding guard cannot be removed, uninstall returns an error and attempts to restore the previous installation, including its running and autostart state. If the firewall tools also fail to restore protection, forwarded traffic may bypass PoxUI until interception starts. Fix the firewall-tool error before retrying from the LAN.

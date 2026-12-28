@@ -112,7 +112,7 @@ git() {
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / 'tools').mkdir()
-            for name in ('S99axui', 'axui.openwrt'):
+            for name in ('S99poxui', 'poxui.openwrt'):
                 (root / 'tools' / name).touch()
             (root / 'version.txt').write_text('0.1.0\n')
             output = root / 'outputs'
@@ -140,7 +140,7 @@ git() {
             with self.subTest(generator=generator), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 (root / 'tools').mkdir()
-                names = ['bootstrap.sh', 'S99axui', 'axui.openwrt']
+                names = ['bootstrap.sh', 'S99poxui', 'poxui.openwrt']
                 if generator:
                     names.append('generate-sbom.sh')
                 for name in names:
@@ -168,25 +168,25 @@ class ReleaseAssetsTest(unittest.TestCase):
                 (root / 'LICENSES').mkdir()
                 for name in ('LICENSE', 'THIRD_PARTY_NOTICES.md'):
                     (root / name).write_text('fixture notice\n')
-                for name in ('install.sh', 'S99axui'):
+                for name in ('install.sh', 'S99poxui'):
                     (tools / name).write_text('fixture controller\n')
                 if native:
-                    (tools / 'axui.openwrt').write_text('native controller\n')
+                    (tools / 'poxui.openwrt').write_text('native controller\n')
                 else:
                     # An old source tag must not publish a stale native output.
-                    (dist / 'axui.openwrt').write_text('stale output\n')
+                    (dist / 'poxui.openwrt').write_text('stale output\n')
                 (tools / 'bootstrap.sh').write_text('tagged bootstrap\n')
                 (root / 'PRESET_SOURCES.md').write_text('fixture preset sources\n')
                 (root / 'internal' / 'catalog').mkdir(parents=True, exist_ok=True)
                 (root / 'internal' / 'catalog' / 'presets.version').write_text('v0.5.1\n')
                 if not with_sources:
                     (dist / 'bootstrap.sh').write_text('stale output\n')
-                    (dist / 'axui.spdx.json').write_text('stale output\n')
+                    (dist / 'poxui.spdx.json').write_text('stale output\n')
                 # The generator is external tooling; its own output is checked separately.
                 generator = tools / 'generate-sbom.sh'
                 generator.write_text('#!/bin/sh\nprintf "sbom %s\\n" "$3" > "$2"\n')
                 generator.chmod(0o755)
-                binaries = {f'axui-micro-linux-{arch}'
+                binaries = {f'poxui-micro-linux-{arch}'
                             for arch in ('amd64', '386', 'armv5', 'arm64', 'mipsle', 'mipsbe')}
                 for name in binaries:
                     (dist / name).write_text('fixture binary\n')
@@ -218,7 +218,7 @@ make() { printf 'fixture protocol tags\n'; }
                                                  RELEASE_PAYLOAD='micro'),
                                         cwd=root, capture_output=True, text=True, timeout=20)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                with tarfile.open(dist / 'axui-notices.tar.gz') as notices:
+                with tarfile.open(dist / 'poxui-notices.tar.gz') as notices:
                     self.assertEqual(set(notices.getnames()),
                                      {'LICENSE', 'THIRD_PARTY_NOTICES.md', 'PRESET_SOURCES.md',
                                       'LICENSES', 'internal/catalog/presets.version'})
@@ -227,18 +227,18 @@ make() { printf 'fixture protocol tags\n'; }
                     digest, name = line.split()
                     checksums[name] = digest
                     self.assertEqual(digest, hashlib.sha256((dist / name).read_bytes()).hexdigest())
-                expected = binaries | {'install.sh', 'S99axui', 'axui-source.tar.gz',
-                                       'axui-notices.tar.gz', 'BUILD_INFO.txt'}
+                expected = binaries | {'install.sh', 'S99poxui', 'poxui-source.tar.gz',
+                                       'poxui-notices.tar.gz', 'BUILD_INFO.txt'}
                 if native:
-                    expected.add('axui.openwrt')
+                    expected.add('poxui.openwrt')
                 if with_sources:
                     expected.add('bootstrap.sh')
-                    expected.add('axui.spdx.json')
+                    expected.add('poxui.spdx.json')
                     self.assertEqual((dist / 'bootstrap.sh').read_bytes(), (tools / 'bootstrap.sh').read_bytes())
-                    self.assertEqual((dist / 'axui.spdx.json').read_text(), 'sbom v1.2.3\n')
+                    self.assertEqual((dist / 'poxui.spdx.json').read_text(), 'sbom v1.2.3\n')
                 else:
                     self.assertFalse((dist / 'bootstrap.sh').exists())
-                    self.assertFalse((dist / 'axui.spdx.json').exists())
+                    self.assertFalse((dist / 'poxui.spdx.json').exists())
                 self.assertEqual(set(checksums), expected)
 
 
@@ -254,11 +254,11 @@ class ReleasePublicationTest(unittest.TestCase):
         self.remote = self.root / 'remote'
         self.remote.mkdir()
         self.names = {
-            f'axui-micro-linux-{arch}'
+            f'poxui-micro-linux-{arch}'
             for arch in ('amd64', '386', 'armv5', 'arm64', 'mipsle', 'mipsbe')
-        } | {'axui-source.tar.gz', 'axui-notices.tar.gz', 'install.sh',
-             'S99axui', 'axui.openwrt', 'bootstrap.sh', 'BUILD_INFO.txt',
-             'axui.spdx.json'}
+        } | {'poxui-source.tar.gz', 'poxui-notices.tar.gz', 'install.sh',
+             'S99poxui', 'poxui.openwrt', 'bootstrap.sh', 'BUILD_INFO.txt',
+             'poxui.spdx.json'}
         self.revision = 'a' * 40
         for name in self.names:
             (self.local / name).write_text(name + '\n')
@@ -381,14 +381,14 @@ source "$PUBLISH_SCRIPT" "$TEST_ROOT/dist" ${PUBLISH_MODE:+"$PUBLISH_MODE"}
         self.assertFalse((self.root / 'published').exists())
 
     def test_draft_rejects_payload_without_openwrt_controller(self):
-        (self.local / 'axui.openwrt').unlink()
+        (self.local / 'poxui.openwrt').unlink()
         checksums = self.local / 'SHA256SUMS'
         checksums.write_text(''.join(line + '\n' for line in checksums.read_text().splitlines()
-                                     if line.split()[1] != 'axui.openwrt'))
+                                     if line.split()[1] != 'poxui.openwrt'))
 
         result = self.publish(native=False)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('draft releases require axui.openwrt', result.stderr)
+        self.assertIn('draft releases require poxui.openwrt', result.stderr)
         self.assertEqual(list(self.remote.iterdir()), [])
         self.assertFalse((self.root / 'published').exists())
 
@@ -396,10 +396,10 @@ source "$PUBLISH_SCRIPT" "$TEST_ROOT/dist" ${PUBLISH_MODE:+"$PUBLISH_MODE"}
         result = self.publish(preflight=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
-        (self.local / 'axui-micro-linux-arm64').write_text('different payload\n')
+        (self.local / 'poxui-micro-linux-arm64').write_text('different payload\n')
         result = self.publish(preflight=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('axui-micro-linux-arm64: FAILED', result.stdout)
+        self.assertIn('poxui-micro-linux-arm64: FAILED', result.stdout)
         self.assertFalse((self.root / 'gh-called').exists())
         self.assertEqual(list(self.remote.iterdir()), [])
 

@@ -7,9 +7,9 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/n0namenull/axui/internal/journal"
-	"github.com/n0namenull/axui/internal/model"
-	"github.com/n0namenull/axui/internal/netfilter"
+	"github.com/n0namenull/poxui/internal/journal"
+	"github.com/n0namenull/poxui/internal/model"
+	"github.com/n0namenull/poxui/internal/netfilter"
 )
 
 const firewallVerifyRetryDelay = 250 * time.Millisecond
@@ -32,10 +32,7 @@ func (d *Daemon) openWrtScopePreflight(ctx context.Context, cfg *model.Config) e
 // installFirewall installs the current plan and makes shutdown responsible for its cleanup.
 // A failed update stays pending even when the previous entry jumps remain installed.
 func (d *Daemon) installFirewall(ctx context.Context) error {
-	if err := d.installFirewallPlan(ctx); err != nil {
-		return err
-	}
-	return nil
+	return d.installFirewallPlan(ctx)
 }
 
 // A repair must verify the installed plan before publishing it to DNS.
@@ -145,6 +142,7 @@ func (d *Daemon) checkFirewall(ctx context.Context, trigger string) {
 		return
 	}
 
+	d.fenceGeneva()
 	event := &journal.FirewallEvent{Trigger: trigger, Before: journalFirewallCheck(before)}
 	d.repairFirewall(ctx, event)
 	if ctx.Err() != nil {
@@ -160,6 +158,10 @@ func (d *Daemon) checkFirewall(ctx context.Context, trigger string) {
 }
 
 func (d *Daemon) resumeDNSAfterFirewallLocked() {
+	if d.geneva != nil && d.cfg != nil && d.cfg.Geneva.Active() {
+		d.enableGeneva()
+		d.geneva.Check()
+	}
 	if d.dnsResumeAfterFirewall {
 		d.dnsResumeAfterFirewall = false
 		d.dnsAdmission.Resume()
@@ -289,14 +291,14 @@ func (d *Daemon) retryInactiveScopeCleanupLocked(ctx context.Context) error {
 	}
 	if d.startupScopeCleanupPending {
 		d.startupScopeCleanupPending = false
-		d.log.Warn("axUI started without interception after residual OpenWrt scope firewall cleanup")
+		d.log.Warn("PoxUI started without interception after residual OpenWrt scope firewall cleanup")
 		d.reportManagementOnlyLocked("residual OpenWrt scope firewall removed")
 	}
 	return nil
 }
 
 func (d *Daemon) reportManagementOnlyLocked(details string) {
-	d.audit("system", "Start axUI without interception", "core", "warn", details)
+	d.audit("system", "Start PoxUI without interception", "core", "warn", details)
 	if d.opt.OnStartupBlocked != nil {
 		d.opt.OnStartupBlocked()
 	}

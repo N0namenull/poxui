@@ -1,4 +1,4 @@
-// Command axui runs the router daemon with an embedded sing-box engine.
+// Command poxui runs the router daemon with an embedded sing-box engine.
 package main
 
 import (
@@ -18,19 +18,19 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/n0namenull/axui/internal/api"
-	"github.com/n0namenull/axui/internal/compile"
-	"github.com/n0namenull/axui/internal/configstore"
-	"github.com/n0namenull/axui/internal/daemon"
-	"github.com/n0namenull/axui/internal/devices"
-	"github.com/n0namenull/axui/internal/engine"
-	"github.com/n0namenull/axui/internal/fw4watch"
-	"github.com/n0namenull/axui/internal/journal"
-	"github.com/n0namenull/axui/internal/microgeo"
-	"github.com/n0namenull/axui/internal/model"
-	"github.com/n0namenull/axui/internal/ndmhook"
-	"github.com/n0namenull/axui/internal/netfilter"
-	"github.com/n0namenull/axui/web"
+	"github.com/n0namenull/poxui/internal/api"
+	"github.com/n0namenull/poxui/internal/compile"
+	"github.com/n0namenull/poxui/internal/configstore"
+	"github.com/n0namenull/poxui/internal/daemon"
+	"github.com/n0namenull/poxui/internal/devices"
+	"github.com/n0namenull/poxui/internal/engine"
+	"github.com/n0namenull/poxui/internal/fw4watch"
+	"github.com/n0namenull/poxui/internal/journal"
+	"github.com/n0namenull/poxui/internal/microgeo"
+	"github.com/n0namenull/poxui/internal/model"
+	"github.com/n0namenull/poxui/internal/ndmhook"
+	"github.com/n0namenull/poxui/internal/netfilter"
+	"github.com/n0namenull/poxui/web"
 
 	// Routers often lack a CA bundle. The Mozilla roots are used only when the
 	// system has none, so HTTPS downloads (country databases, filter lists) work.
@@ -41,9 +41,9 @@ import (
 // main selects read-only disclosure, dry-run, synthetic demo, or the live router lifecycle.
 func main() {
 	configureRuntime()
-	configPath := flag.String("config", "/opt/etc/axui/config.yaml", "configuration file path")
+	configPath := flag.String("config", "/opt/etc/poxui/config.yaml", "configuration file path")
 	arpPath := flag.String("arp", "/proc/net/arp", "ARP table path")
-	ruleSetDir := flag.String("rule-sets", "/opt/var/lib/axui/rule-sets", "derived rule-set directory")
+	ruleSetDir := flag.String("rule-sets", "/opt/var/lib/poxui/rule-sets", "derived rule-set directory")
 	watch := flag.Duration("watch", 30*time.Second, "watchdog interval for firewall and device discovery")
 	dryRun := flag.Bool("dry-run", false, "print the firewall plan without applying it")
 	showSensitive := flag.Bool("show-sensitive", false, "include engine settings and rule sets in -dry-run output (may contain secrets)")
@@ -137,7 +137,7 @@ func main() {
 	var onStartupBlocked func()
 	var onAPIListening func(context.Context)
 	// Keep the environment variable compatible with existing service controllers.
-	if path := os.Getenv("AXUI_STARTUP_STATE_FILE"); path != "" {
+	if path := os.Getenv("POXUI_STARTUP_STATE_FILE"); path != "" {
 		state := make(chan string, 1)
 		listening := make(chan context.Context, 1)
 		// One initial outcome comes from Run, whose callbacks execute under its lock.
@@ -146,7 +146,7 @@ func main() {
 		onAPIListening = func(ctx context.Context) { listening <- ctx }
 		go publishStartupState(ctx, state, listening, path, log)
 	}
-	nativeOpenWrt := os.Getenv("AXUI_FW4_EVENTS") == "1"
+	nativeOpenWrt := os.Getenv("POXUI_FW4_EVENTS") == "1"
 	panelConfig := cfg.API
 	d := daemon.New(daemon.Options{
 		ConfigPath: *configPath, ARPPath: *arpPath, RuleSetDir: *ruleSetDir, WatchInterval: *watch,
@@ -337,6 +337,10 @@ func writeDryRun(w io.Writer, out compile.Output, ruleSetDir string, showSensiti
 	}
 	fmt.Fprintln(w, "\n# iptables-restore --noflush")
 	fmt.Fprint(w, out.Plan.Render())
+	if out.GenevaEnabled {
+		fmt.Fprintln(w, "\n# Geneva: two runtime slots, one evaluator, TCP 80/443")
+		fmt.Fprintln(w, netfilter.GenevaPlan())
+	}
 	fmt.Fprintln(w, "\n# jumps")
 	for _, j := range out.Plan.Jumps() {
 		fmt.Fprintf(w, "iptables -t %s -I %s 1 -j %s\n", j.Table, j.From, j.To)

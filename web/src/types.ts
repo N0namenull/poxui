@@ -135,6 +135,18 @@ export interface NdmsProfile {
 // alone does not.
 export type RoutingSource = 'ndms' | 'manual' | 'network'
 
+// Optional Geneva settings; presence of the section marks the new format and
+// reserves the geneva/vpn-only/direct-only group targets.
+export interface GenevaConfig {
+  enabled: boolean
+  // 1–2 worker processes; 1 by default.
+  workers?: number
+  // 5–60 seconds per check; 30 by default.
+  timeout_seconds?: number
+  // 5–1440 minutes of cooldown after a failed attempt; 60 by default.
+  cooldown_minutes?: number
+}
+
 // Whole configuration exchanged with the API and edited as one shared draft.
 export interface Config {
  schema_version?: number
@@ -174,6 +186,8 @@ export interface Config {
   ndms_inherit_unassigned?: boolean
   // Omitted or null uses the startup Go limit, or the daemon's 768 MiB default.
   system?: { memory_limit_mib?: number | null } | null
+  // Absent in older configurations; the backend defaults it when saved.
+  geneva?: GenevaConfig
   // Opaque token stamped by the daemon; PUT carries the draft's base token.
   revision?: string
 }
@@ -193,6 +207,24 @@ export interface BuildIdentity {
   arch: string
   revision?: string
   dirty?: boolean
+}
+
+// Geneva runtime state reported by the daemon (absent in older builds).
+export interface GenevaStatus {
+  state: 'disabled' | 'unavailable' | 'idle' | 'checking' | 'searching' | 'paused' | 'cooldown'
+  reason: 'none' | 'platform' | 'binary' | 'firewall' | 'memory' | 'cpu' | 'budget' | 'timeout' | 'failed' | 'capacity' | 'stopped'
+  workers: number
+  effective_workers: number
+  queued: number
+  active_slots: number
+  retry_after_seconds: number
+  child_rss_bytes: number
+  decisions: { vpn: number; block: number; direct: number; geneva: number }
+  rejected: number
+  // Keys currently in each detection state.
+  detection: { suspected: number; reachable: number; confirmed: number; probable: number; inconclusive: number }
+  // Time left for the current diagnostic or search, while one runs.
+  remaining_seconds?: number
 }
 
 // Applied daemon state, runtime capabilities, and connection observations.
@@ -216,6 +248,7 @@ export interface Status {
   save_pending?: boolean
   save_durability_uncertain?: boolean
   config_migration_pending?: boolean
+  geneva?: GenevaStatus
 }
 
 // Discovered LAN device and its resolved client/routing identity.

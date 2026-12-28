@@ -10,9 +10,9 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/n0namenull/axui/internal/model"
-	"github.com/n0namenull/axui/internal/publicip"
-	"github.com/n0namenull/axui/internal/subscription"
+	"github.com/n0namenull/poxui/internal/model"
+	"github.com/n0namenull/poxui/internal/publicip"
+	"github.com/n0namenull/poxui/internal/subscription"
 )
 
 // ErrPanelAccess reports an operation that needs management credentials rather

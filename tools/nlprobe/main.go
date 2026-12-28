@@ -15,14 +15,14 @@ import (
 )
 
 const (
-	setNet   = "axuiprobe_net"
-	setIP    = "axuiprobe_ip"
+	setNet   = "poxuiprobe_net"
+	setIP    = "poxuiprobe_ip"
 	table    = 201
 	prio     = 31337
 	mark     = 0x7a7a0000
 	markMask = 0xffff0000
-	tunName  = "axuiprb0"
-	chain    = "AXUIPROBE"
+	tunName  = "poxuiprb0"
+	chain    = "POXUIPROBE"
 )
 
 var failed int

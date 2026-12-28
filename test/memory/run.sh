@@ -11,8 +11,10 @@ if [ "$#" -ne 0 ]; then
     if [ "$#" -eq 1 ] && [ "$1" = --geo-matrix ]; then
         geo_matrix=1
         MODE=geo
+    elif [ "$#" -eq 1 ] && [ "$1" = --geneva ]; then
+        MODE=geneva
     else
-        echo "usage: sh test/memory/run.sh [--geo-matrix]" >&2
+        echo "usage: sh test/memory/run.sh [--geo-matrix|--geneva]" >&2
         exit 1
     fi
 fi
@@ -25,8 +27,8 @@ fi
 mkdir -p "$ROOT/.agents-work/memory-regression"
 OUT=$(mktemp -d "$ROOT/.agents-work/memory-regression/run.XXXXXX")
 OWNER="$(basename "$OUT" | tr '[:upper:]' '[:lower:]')-$$"
-IMAGE=axui-memory-${OWNER}
-CONTAINER=axui-memory-${OWNER}
+IMAGE=poxui-memory-${OWNER}
+CONTAINER=poxui-memory-${OWNER}
 IMAGE_OWNED=0
 CONTAINER_OWNED=0
 IMAGE_ID=
@@ -36,12 +38,12 @@ HANDOFF_CONTAINER=${CONTAINER}-handoff
 HANDOFF_OWNED=0
 EVIDENCE_DIRTY=0
 EVIDENCE_QUIESCENT=1
-# Controller (no memory limit) + router (128 MiB, host PID namespace).
+# The controller is outside the measured router cgroup.
 ROUTER_CONTAINER=${CONTAINER}-router
 ROUTER_OWNED=0
 ROUTER_PID=
 ROUTER_MEMORY=134217728
-MICRO_MEMORY=134217728
+[ "$MODE" != geneva ] || ROUTER_MEMORY=268435456
 
 fail() {
     echo "ERROR: $*" >&2
@@ -112,7 +114,7 @@ remove_owned_handoff() {
     if [ "$HANDOFF_OWNED" != 1 ]; then
         return 0
     fi
-    if ! handoff_owner=$(docker container inspect --format '{{ index .Config.Labels "axui.memory.owner" }}' "$HANDOFF_CONTAINER" 2>/dev/null); then
+    if ! handoff_owner=$(docker container inspect --format '{{ index .Config.Labels "poxui.memory.owner" }}' "$HANDOFF_CONTAINER" 2>/dev/null); then
         confirm_absent "$HANDOFF_CONTAINER" container ls -a --filter "name=^/$HANDOFF_CONTAINER$" || return 1
     else
         if [ "$handoff_owner" != "$OWNER" ]; then
@@ -134,7 +136,7 @@ remove_protocol_containers() {
         return 0
     fi
     for name in $(docker container ls -a --filter "name=^${ROUTER_CONTAINER}" --format '{{.Names}}'); do
-        if owner=$(docker container inspect --format '{{ index .Config.Labels "axui.memory.owner" }}' "$name" 2>/dev/null); then
+        if owner=$(docker container inspect --format '{{ index .Config.Labels "poxui.memory.owner" }}' "$name" 2>/dev/null); then
             if [ "$owner" != "$OWNER" ]; then
                 echo "ERROR: refusing to remove container owned by another run: $name" >&2
                 protocol_status=1
@@ -180,7 +182,7 @@ normalize_evidence() {
     done
     HANDOFF_OWNED=1
     handoff_status=0
-    docker create --name "$HANDOFF_CONTAINER" --label "axui.memory.owner=$OWNER" \
+    docker create --name "$HANDOFF_CONTAINER" --label "poxui.memory.owner=$OWNER" \
         --network none --read-only --user 0:0 --pids-limit 32 --memory 128m --memory-swap 128m \
         --cap-drop ALL --cap-add CHOWN --cap-add DAC_OVERRIDE \
         --security-opt no-new-privileges --entrypoint python3 \
@@ -220,7 +222,7 @@ PY
 # a failed /tmp copy is reported and does not keep the container alive.
 remove_owned_container() {
     EVIDENCE_QUIESCENT=0
-    if ! owner=$(docker container inspect --format '{{ index .Config.Labels "axui.memory.owner" }}' "$CONTAINER" 2>/dev/null); then
+    if ! owner=$(docker container inspect --format '{{ index .Config.Labels "poxui.memory.owner" }}' "$CONTAINER" 2>/dev/null); then
         if confirm_absent "$CONTAINER" container ls -a --filter "name=^/$CONTAINER$"; then
             CONTAINER_OWNED=0
             EVIDENCE_QUIESCENT=1
@@ -256,7 +258,7 @@ remove_owned_image() {
         confirm_absent "$IMAGE" image ls --filter "reference=$IMAGE:latest" || cleanup_status=1
         return 0
     fi
-    owner=$(docker image inspect --format '{{ index .Config.Labels "axui.memory.owner" }}' "$IMAGE" 2>/dev/null) || owner=
+    owner=$(docker image inspect --format '{{ index .Config.Labels "poxui.memory.owner" }}' "$IMAGE" 2>/dev/null) || owner=
     id=$(docker image inspect --format '{{.Id}}' "$IMAGE" 2>/dev/null) || id=
     if [ "$owner" != "$OWNER" ]; then
         echo "ERROR: refusing to remove image without our owner label: $IMAGE" >&2
@@ -302,7 +304,7 @@ build() {
     output=$3
     (cd "$source" && CGO_ENABLED=0 GOOS=linux GOARCH="$GOARCH" GOTOOLCHAIN="$TOOLCHAIN" \
         go build -buildvcs=false -trimpath -tags "$tags" -ldflags '-s -w -buildid=' \
-        -o "$output" "${4:-./cmd/axui}")
+        -o "$output" "${4:-./cmd/poxui}")
 }
 
 claim_container() {
@@ -329,7 +331,7 @@ confirm_workload_exited() {
 }
 
 release_container() {
-    if ! owner=$(docker container inspect --format '{{ index .Config.Labels "axui.memory.owner" }}' "$CONTAINER" 2>/dev/null); then
+    if ! owner=$(docker container inspect --format '{{ index .Config.Labels "poxui.memory.owner" }}' "$CONTAINER" 2>/dev/null); then
         echo "ERROR: cannot confirm owner before removal: $CONTAINER" >&2
         exit 1
     fi
@@ -398,14 +400,14 @@ PY
 # Start one router container for a single protocol run. The entrypoint waits
 # for the controller to publish the fixture handshake, then nsenters into the
 # holder network namespace and execs the measured daemon. Only the daemon is
-# charged to the 128 MiB router cgroup; --pid=host makes its host PID visible
+# charged to the router cgroup; --pid=host makes its host PID visible
 # so the controller can sample it directly.
 start_router() {
     router=$1
     daemon=$2
     run_case=
     [ "$MODE" = geo ] && run_case=${router#${ROUTER_CONTAINER}-}
-    docker create --name "$router" --label "axui.memory.owner=$OWNER" \
+    docker create --name "$router" --label "poxui.memory.owner=$OWNER" \
         --network none --privileged --pid=host -e "RUN_CASE=$run_case" \
         --memory "$ROUTER_MEMORY" --memory-swap "$ROUTER_MEMORY" \
         --cpus 2 --cpuset-cpus 0-1 \
@@ -429,6 +431,9 @@ start_router() {
             config=$handshake/config.yaml
             [ -f "$config" ] || { echo "router entrypoint: missing config $config" >&2; exit 1; }
             mkdir -p "$handshake/rulesets"
+            if [ -f "$handshake/ca.pem" ]; then
+                export SSL_CERT_FILE="$handshake/ca.pem"
+            fi
             exec nsenter --net=/proc/"$holder_pid"/ns/net \
                 "/binaries/$1" -config "$config" \
                 -rule-sets "$handshake/rulesets" -watch 1s \
@@ -450,8 +455,8 @@ run_micro() {
     if [ "$geo_matrix" = 1 ]; then
         result_dir="$OUT/results/$MODE/$case_name"
     else
-        result_dir="$OUT/results/micro"
-        case_name=micro
+        result_dir="$OUT/results/$MODE"
+        case_name=$MODE
     fi
     mkdir -p "$OUT/container-tmp" "$result_dir"
     if [ "$geo_matrix" = 1 ] && { [ "$geo_mode" = ip ] || [ "$geo_mode" = both ]; }; then
@@ -477,6 +482,11 @@ PY
     daemon=micro
     matrix_flag=
     cgroup_flag=
+    controller=micro.py
+    if [ "$MODE" = geneva ]; then
+        controller=geneva.py
+        cgroup_flag=--cgroupns=host
+    fi
     if [ "$geo_matrix" = 1 ]; then
         case "$case_name" in
             control-*) daemon=control ;;
@@ -495,21 +505,21 @@ PY
     output_path="/results/$case_name/micro.json"
     handshake_path="/results/$case_name/handshake"
     if [ "$MODE" != geo ]; then
-        output_path=/results/micro.json
+        output_path=/results/$MODE.json
         handshake_path=/results/handshake
     fi
     geo_inputs_env=
     if [ "$geo_matrix" = 1 ] && { [ "$geo_mode" = ip ] || [ "$geo_mode" = both ]; }; then
         geo_inputs_env="-e KP_GEO_FIXTURE_INPUTS=/results/$case_name/geo-inputs"
     fi
-    docker run --rm --label "axui.memory.owner=$OWNER" \
+    docker run --rm --label "poxui.memory.owner=$OWNER" \
         --network none --privileged \
         --cpus 2 --cpuset-cpus 0-1 \
         --pid=host $cgroup_flag $geo_inputs_env \
         -v "$OUT/bin:/binaries:ro" -v "$OUT/fixture:/fixture:ro" \
         -v "$OUT/results/$MODE:/results" \
         --entrypoint python3 "$IMAGE" \
-        -B /fixture/micro.py \
+        -B "/fixture/$controller" \
         --binary "/binaries/$daemon" --server /binaries/sbserver \
         --router-pid "$ROUTER_PID" --router-id "$ROUTER_ID" \
         --output "$output_path" \
@@ -588,11 +598,18 @@ if [ "$NCPU" -lt 2 ]; then
     fail "micro gate requires a Docker engine with at least 2 CPUs, got $NCPU; refusing to weaken affinity or quota"
 fi
 cp -R "$FIXTURE" "$OUT/fixture"
+if [ "$MODE" = geneva ]; then
+    cp "$ROOT/test/netns/geneva_wan.py" "$OUT/fixture/"
+fi
 [ -f "$OUT/fixture/micro.py" ] || fail "immutable fixture is missing micro.py"
 
 BUILD_ROOT=$ROOT
 REVISION=$(git -C "$ROOT" rev-parse HEAD)
 MICRO_TAGS="$CANDIDATE_TAGS,ui"
+if [ "$geo_matrix" != 1 ]; then
+    python3 "$ROOT/tools/geneva/fetch.py" "$GOARCH" --repo "$ROOT"
+    MICRO_TAGS="$MICRO_TAGS,geneva_bundle"
+fi
 if [ "$geo_matrix" = 1 ]; then
     BUILD_ROOT="$OUT/reference-source"
     mkdir "$BUILD_ROOT"
@@ -607,7 +624,10 @@ fi
     printf 'mode=%s\nmeasured=%s\n' "$MODE" "$REVISION"
     printf 'toolchain=%s\nGOOS=linux\nGOARCH=%s\n' "$TOOLCHAIN" "$GOARCH"
     printf 'micro_tags=%s\nui_assets=dist-micro\n' "$MICRO_TAGS"
-    printf 'engine_ncpu=%s\nrouter_memory_bytes=%s\nrouter_memory_swap_bytes=%s\n' "$NCPU" "$MICRO_MEMORY" "$MICRO_MEMORY"
+    printf 'engine_ncpu=%s\nrouter_memory_bytes=%s\nrouter_memory_swap_bytes=%s\n' "$NCPU" "$ROUTER_MEMORY" "$ROUTER_MEMORY"
+    if [ "$MODE" = geneva ]; then
+        printf 'combined_rss_limit_bytes=100663296\ncgroup_peak_limit_bytes=134217728\nworkers=2\n'
+    fi
     printf 'router_cpus=2\nrouter_pid_host=true\ndaemon_env_overrides=off\n'
     printf 'gate=tcp+udp\napply_count=10\nrss_limit_bytes=67108864\n'
 } >"$OUT/manifest.txt"
@@ -646,9 +666,9 @@ if docker image inspect "$IMAGE" >/dev/null 2>&1; then
     fail "image tag collision: $IMAGE"
 fi
 IMAGE_OWNED=1
-docker build --label "axui.memory.owner=$OWNER" -t "$IMAGE" "$OUT/fixture" >"$OUT/image-build.log" 2>&1
+docker build --label "poxui.memory.owner=$OWNER" -t "$IMAGE" "$OUT/fixture" >"$OUT/image-build.log" 2>&1
 IMAGE_ID=$(docker image inspect --format '{{.Id}}' "$IMAGE") || fail "built image is not inspectable: $IMAGE"
-image_owner=$(docker image inspect --format '{{ index .Config.Labels "axui.memory.owner" }}' "$IMAGE") || fail "built image label is not inspectable: $IMAGE"
+image_owner=$(docker image inspect --format '{{ index .Config.Labels "poxui.memory.owner" }}' "$IMAGE") || fail "built image label is not inspectable: $IMAGE"
 if [ "$image_owner" != "$OWNER" ]; then
     fail "built image owner label mismatch: $IMAGE"
 fi

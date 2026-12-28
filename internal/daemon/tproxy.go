@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/n0namenull/axui/internal/model"
-	"github.com/n0namenull/axui/internal/netfilter"
+	"github.com/n0namenull/poxui/internal/model"
+	"github.com/n0namenull/poxui/internal/netfilter"
 )
 
 // ErrStartupNotBlocked means there is no saved startup activation to retry.

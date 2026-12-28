@@ -1,0 +1,300 @@
+package geneva
+
+import (
+	"context"
+	"errors"
+	"net"
+	"runtime"
+	"slices"
+	"sync"
+	"time"
+)
+
+// Policy contains immutable, generation-scoped capabilities. It cannot resolve
+// names or request an arbitrary route through the engine.
+type Policy struct {
+	FWMark            uint32
+	Workers           int
+	Timeout, Cooldown time.Duration
+	Valid             func(Key) bool
+	VPN               vpnDial
+}
+type Firewall interface {
+	PrepareGeneva() error
+	CheckGeneva() error
+	RemoveGeneva() error
+}
+type record struct {
+	state         string
+	slot          int
+	expires, used time.Time
+	blocked       bool
+}
+type session struct {
+	Policy
+	ctx    context.Context
+	cancel context.CancelFunc
+}
+
+// Manager serializes CLI jobs. Routing holds mu only for bounded state changes;
+// the dispatcher owns process creation, retirement and firewall changes.
+type Manager struct {
+	detector
+	mu                         sync.Mutex
+	firewall                   Firewall
+	packets                    func(int) (uint64, error)
+	wake                       chan struct{}
+	done                       chan struct{}
+	generation                 uint64
+	policy                     *session
+	entries                    map[Key]*record
+	queue                      []Key
+	current                    Key
+	abort                      context.CancelFunc
+	until, hold                time.Time
+	state, reason, unavailable string
+	workers                    int
+	paused, checking, ready    bool
+	cli                        *runtimeCLI
+	slots                      [2]*slot
+	health                     health
+	budget                     budget
+	load                       pressure
+	rejected                   uint64
+	decisions                  Decisions
+}
+
+func New(f Firewall, packets func(int) (uint64, error)) *Manager {
+	m := &Manager{firewall: f, packets: packets, wake: make(chan struct{}, 1), done: make(chan struct{})}
+	m.signal = m.recordResult
+	return m
+}
+func (m *Manager) notify() {
+	select {
+	case m.wake <- struct{}{}:
+	default:
+	}
+}
+func (m *Manager) cancelLocked() {
+	if m.abort != nil {
+		m.abort()
+	}
+	for _, k := range m.queue {
+		if r := m.entries[k]; r != nil && r.state == suspected {
+			delete(m.entries, k)
+		}
+	}
+	m.queue = nil
+}
+
+// Fence can be called while Apply owns the engine lock. No process wait or
+// filesystem operation runs here. Old handlers cannot enqueue new work.
+func (m *Manager) Fence() { m.mu.Lock(); defer m.mu.Unlock(); m.fenceLocked() }
+func (m *Manager) fenceLocked() {
+	m.generation++
+	m.cancelLocked()
+	if m.policy != nil {
+		m.policy.cancel()
+	}
+	m.policy = nil
+	m.entries = nil
+	m.health = health{}
+	m.load = pressure{}
+	m.ready = false
+	m.notify()
+}
+func runtimeWorkers() int { return min(2, runtime.NumCPU()) }
+func (m *Manager) Activate(p Policy) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.policy != nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	m.policy = &session{p, ctx, cancel}
+	m.entries = make(map[Key]*record)
+	m.unavailable = "binary"
+	m.notify()
+}
+func (m *Manager) Pause(pause bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.policy == nil {
+		return errors.New("Geneva disabled")
+	}
+	m.paused = pause
+	if pause {
+		m.cancelLocked()
+	}
+	return nil
+}
+func (m *Manager) Check() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.policy != nil {
+		m.checking = true
+		m.notify()
+	}
+}
+func (m *Manager) recordResult(k Key, gen uint64, v outcome) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p := m.policy
+	if p == nil || gen != m.generation || m.paused || !p.Valid(k) {
+		return
+	}
+	now := time.Now()
+	if v == success {
+		m.health.add(k, now)
+		if r := m.entries[k]; r != nil && r.state == suspected {
+			delete(m.entries, k)
+			if m.current == k && m.abort != nil {
+				m.abort()
+			}
+			if i := slices.Index(m.queue, k); i >= 0 {
+				m.queue = slices.Delete(m.queue, i, i+1)
+			}
+		}
+		return
+	}
+	if v == failed || v == restricted {
+		m.enqueue(k, now)
+	}
+}
+func (m *Manager) enqueue(k Key, now time.Time) {
+	if m.paused || now.Before(m.hold) || m.budget.blocked(k, now) || k == m.current || slices.Contains(m.queue, k) {
+		return
+	}
+	r := m.entries[k]
+	if r != nil && now.Before(r.expires) && r.state != reachable {
+		return
+	}
+	if len(m.queue) >= 8 {
+		m.rejected++
+		return
+	}
+	if r == nil && len(m.entries) >= 128 {
+		var victim Key
+		var oldest time.Time
+		for key, v := range m.entries {
+			if key == m.current || slices.Contains(m.queue, key) {
+				continue
+			}
+			if !v.expires.After(now) {
+				victim = key
+				break
+			}
+			if v.state == reachable && (oldest.IsZero() || v.used.Before(oldest)) {
+				victim = key
+				oldest = v.used
+			}
+		}
+		if victim.Host == "" {
+			m.rejected++
+			return
+		}
+		delete(m.entries, victim)
+	}
+	if r == nil || !r.blocked {
+		m.entries[k] = &record{state: suspected, slot: -1, used: now}
+	}
+	m.queue = append(m.queue, k)
+	m.notify()
+}
+func (m *Manager) Decide(k Key, discover bool) Decision {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p := m.policy
+	d := Decision{Path: "vpn", Slot: -1, Generation: m.generation}
+	if discover {
+		d.Path = "direct"
+	}
+	if p == nil {
+		return d
+	}
+	now := time.Now()
+	r := m.entries[k]
+	valid := p.Valid(k)
+	if r != nil && r.blocked {
+		if !valid {
+			// A later DNS reply must not resurrect a revoked assignment.
+			r.slot = -1
+		}
+		if valid || now.Before(r.expires) {
+			d.Path = "vpn"
+		}
+	}
+	if valid {
+		switch {
+		case r != nil && now.Before(r.expires):
+			r.used = now
+			if r.state == reachable {
+				d.Path = "direct"
+				d.Observe = discover
+			} else if r.slot >= 0 && m.ready && m.slots[r.slot].alive() {
+				d.Path = "geneva"
+				d.Slot = r.slot
+			} else if d.Path == "direct" {
+				d.Observe = true
+			}
+		case !discover || r != nil && r.blocked:
+			m.enqueue(k, now)
+		default:
+			d.Observe = true
+		}
+	}
+	if d.Path == "vpn" && p.VPN == nil {
+		d.Path = "block"
+	}
+	switch d.Path {
+	case "direct":
+		m.decisions.Direct++
+	case "vpn":
+		m.decisions.VPN++
+	case "block":
+		m.decisions.Block++
+	case "geneva":
+		m.decisions.Geneva++
+	}
+	return d
+}
+func (m *Manager) DialContext(ctx context.Context, k Key, index int) (net.Conn, error) {
+	m.mu.Lock()
+	r := m.entries[k]
+	s := m.slots[index]
+	if r == nil || r.slot != index || !m.ready || !s.alive() || !m.policy.Valid(k) || !r.expires.After(time.Now()) {
+		m.mu.Unlock()
+		return nil, net.ErrClosed
+	}
+	s.dialing.Add(1)
+	m.mu.Unlock()
+	defer s.dialing.Done()
+	c, err := s.dial(ctx, k, index)
+	m.mu.Lock()
+	if err != nil {
+		if m.entries[k] == r {
+			r.slot = -1
+		}
+		m.mu.Unlock()
+		return nil, err
+	}
+	if m.entries[k] != r || r.slot != index || !m.ready || !s.alive() || m.slots[index] != s || !r.expires.After(time.Now()) || !m.policy.Valid(k) {
+		m.mu.Unlock()
+		c.Close()
+		return nil, net.ErrClosed
+	}
+	flow := &markedConn{Conn: c}
+	flow.release = func(failed bool) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		delete(s.flows, flow)
+		s.last = time.Now()
+		if failed && m.entries[k] == r {
+			r.slot = -1
+		}
+	}
+	s.flows[flow] = struct{}{}
+	s.last = time.Now()
+	m.mu.Unlock()
+	return flow, nil
+}

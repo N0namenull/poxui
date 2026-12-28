@@ -6,8 +6,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/n0namenull/axui/internal/devices"
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/devices"
+	"github.com/n0namenull/poxui/internal/model"
 )
 
 // Device combines an ARP neighbor, configured client identity, and observed hostname.

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/n0namenull/axui/internal/journal"
+	"github.com/n0namenull/poxui/internal/journal"
 )
 
 func TestConfigStageIdentifiesSanitizedEngineFailure(t *testing.T) {

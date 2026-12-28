@@ -13,7 +13,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 ACCESS_URL = 'http://192.0.2.10:8086'
-ACTION_GATE = '.axui-action-v1'
+ACTION_GATE = '.poxui-action-v1'
 
 class PackageOwnershipTest(unittest.TestCase):
     def test_entware_and_openwrt_package_ownership(self):
@@ -41,7 +41,7 @@ class BootstrapFixture(unittest.TestCase):
         self.mirror.mkdir()
         self.requests = self.root / 'requests'
         self.env = dict(os.environ, PATH=f'{self.commands}:{os.environ["PATH"]}',
-                        AXUI_PREFIX=str(self.prefix), FIXTURES=str(self.mirror),
+                        POXUI_PREFIX=str(self.prefix), FIXTURES=str(self.mirror),
                         REQUESTS=str(self.requests), CPU='aarch64')
         self.command('uname', 'echo "$CPU"')
         self.command('hexdump', 'printf "%s" "${ELF_HEADER:-7f454c460201}"')
@@ -90,7 +90,7 @@ cp "$FIXTURES/$path" "$out"
         self.latest_release('v1.2.3')
 
     def assert_package_protected(self):
-        owner = self.binary.parent.parent / 'share/axui/package-owner'
+        owner = self.binary.parent.parent / 'share/poxui/package-owner'
         owner.parent.mkdir(parents=True, exist_ok=True)
         self.binary.write_text('installed by native manager')
         for manager in ('opkg', 'apk'):
@@ -108,7 +108,7 @@ cp "$FIXTURES/$path" "$out"
 
     def latest_release(self, tag):
         (self.mirror / 'latest').write_text(
-            f'https://github.com/n0namenull/axui/releases/tag/{tag}')
+            f'https://github.com/n0namenull/poxui/releases/tag/{tag}')
 
     def executable(self, path, script):
         path.write_text('#!/bin/sh\n' + script + '\n')
@@ -123,7 +123,7 @@ cp "$FIXTURES/$path" "$out"
             '    echo rejected-url-args >&2\n'
             '    exit 2\n'
             'fi\n'
-            'echo "queried -config $3" >> "$AXUI_PREFIX/url-invocations"\n'
+            'echo "queried -config $3" >> "$POXUI_PREFIX/url-invocations"\n'
             + trailer
         )
 
@@ -133,7 +133,7 @@ cp "$FIXTURES/$path" "$out"
             url = self.url_boundary(f"echo '{ACCESS_URL}'\nexit 0\n")
         folder = self.mirror / tag
         folder.mkdir()
-        asset = f'axui-micro-linux-{arch}'
+        asset = f'poxui-micro-linux-{arch}'
         script = (
             '#!/bin/sh\n'
             f'# {tag}\n'
@@ -146,11 +146,11 @@ cp "$FIXTURES/$path" "$out"
         )
         (folder / asset).write_text(script)
         (folder / 'install.sh').write_bytes((ROOT / 'tools/install.sh').read_bytes())
-        self.executable(folder / 'S99axui', f'''# AxUI Entware service
-state="$AXUI_PREFIX/running"
-test -n "${{AXUI_SERVICE_LOCK_TOKEN:-}}" || exit 1
+        self.executable(folder / 'S99poxui', f'''# PoxUI Entware service
+state="$POXUI_PREFIX/running"
+test -n "${{POXUI_SERVICE_LOCK_TOKEN:-}}" || exit 1
 case "$1" in
-    start) "$AXUI_PREFIX/bin/axui" --fixture-start && touch "$state" ;;
+    start) "$POXUI_PREFIX/bin/poxui" --fixture-start && touch "$state" ;;
     check) test -f "$state" ;;
     stop) {stop} ;;
     *) exit 2 ;;
@@ -195,15 +195,15 @@ command() {
 
     @property
     def binary(self):
-        return self.prefix / 'bin/axui'
+        return self.prefix / 'bin/poxui'
 
     @property
     def config(self):
-        return self.prefix / 'etc/axui/config.yaml'
+        return self.prefix / 'etc/poxui/config.yaml'
 
     @property
     def service(self):
-        return self.prefix / 'etc/init.d/S99axui'
+        return self.prefix / 'etc/init.d/S99poxui'
 
     def token_command(self):
         return f"'{self.binary}' --key -config '{self.config}'"
@@ -283,8 +283,8 @@ os.execv(sys.argv[1], sys.argv[1:])
                     self.fail('installer did not reach the startup gate')
                 time.sleep(0.01)
 
-        lock = self.prefix / 'var/lock/axui-install.lock'
-        service_lock = self.prefix / 'var/run/axui/action.lock'
+        lock = self.prefix / 'var/lock/poxui-install.lock'
+        service_lock = self.prefix / 'var/run/poxui/action.lock'
         with attempt('interrupted') as (proc, ready):
             wait_until(lambda: ready.exists() or proc.poll() is not None)
             self.assertTrue(ready.exists())
@@ -313,18 +313,18 @@ os.execv(sys.argv[1], sys.argv[1:])
 
         self.assertTrue(lock.is_symlink())
         self.assertEqual(os.readlink(service_lock), f'{ACTION_GATE}/action.lock')
-        (work,) = (self.prefix / staging).glob('axui-release.*')
+        (work,) = (self.prefix / staging).glob('poxui-release.*')
         backup = work / 'previous' / self.binary.relative_to(self.prefix)
         self.assertEqual(backup.read_bytes(), first.read_bytes())
 
         if offline_retry:
             self.command('curl', '''
-lock="$AXUI_PREFIX/var/run/axui/action.lock"
+lock="$POXUI_PREFIX/var/run/poxui/action.lock"
 [ ! -e "$lock" ] && [ ! -L "$lock" ] || exit 99
-flock -n 8 8< "${lock%/*}/.axui-action-v1" || exit 98
+flock -n 8 8< "${lock%/*}/.poxui-action-v1" || exit 98
 echo 'fixture network unreachable' >&2
 exit 6''')
-            historical = work.resolve() / '.axui-install-v1/action.lock'
+            historical = work.resolve() / '.poxui-install-v1/action.lock'
             historical.mkdir(parents=True)
             for target in (None, historical):
                 with self.subTest(historical=target is not None):
@@ -372,7 +372,7 @@ command() {
 }
 '''
         script = preamble + (ROOT / 'tools/bootstrap.sh').read_text()
-        env = dict(os.environ, AXUI_PLATFORM='entware', AXUI_PREFIX='/opt')
+        env = dict(os.environ, POXUI_PLATFORM='entware', POXUI_PREFIX='/opt')
         root_required = 'run this script as root'
         uid_unknown = 'cannot determine effective UID'
         for name, id_command, busybox_command, expected in (
@@ -391,14 +391,14 @@ command() {
                 result = subprocess.run(['bash', '-s', '--'], input=functions + script,
                                         env=env, capture_output=True, text=True, timeout=5)
                 self.assertEqual(result.returncode, 1, result.stderr)
-                self.assertTrue(result.stderr.strip().startswith(f'AxUI: {expected}'),
+                self.assertTrue(result.stderr.strip().startswith(f'PoxUI: {expected}'),
                                 result.stderr)
 
 
 class BootstrapTest(BootstrapFixture):
     @property
     def release_record(self):
-        return self.prefix / 'share/axui/release'
+        return self.prefix / 'share/poxui/release'
 
     def assert_release(self, current, previous=''):
         self.assertEqual(self.release_record.read_text(),
@@ -415,7 +415,7 @@ class BootstrapTest(BootstrapFixture):
         first = self.release('v1.2.3')
         self.assert_panel_access(self.install())
         self.release('v1.2.4')
-        lock = self.prefix / 'var/run/axui/action.lock'
+        lock = self.prefix / 'var/run/poxui/action.lock'
         gate = lock.parent / ACTION_GATE
         target = f'{ACTION_GATE}/action.lock'
         fd = os.open(gate, os.O_RDONLY)
@@ -432,8 +432,8 @@ class BootstrapTest(BootstrapFixture):
 
     def test_installer_respects_live_config_migration_then_recovers_its_lock(self):
         self.release('v1.2.3')
-        lock = self.prefix / 'var/lock/axui-install.lock'
-        gate = lock.parent / '.axui-install-v1'
+        lock = self.prefix / 'var/lock/poxui-install.lock'
+        gate = lock.parent / '.poxui-install-v1'
         gate.mkdir(parents=True)
         fd = os.open(gate, os.O_RDONLY)
         try:
@@ -451,9 +451,9 @@ class BootstrapTest(BootstrapFixture):
         self.assert_release('v1.2.3')
 
     def test_unrecognized_installer_lock_is_preserved(self):
-        lock = self.prefix / 'var/lock/axui-install.lock'
+        lock = self.prefix / 'var/lock/poxui-install.lock'
         lock.parent.mkdir(parents=True)
-        target = '.axui-install-v1/axui-install.lock\n'
+        target = '.poxui-install-v1/poxui-install.lock\n'
         lock.symlink_to(target)
         result = self.install('--version', 'v1.2.3')
         self.assertIn('installer lock is in use or unrecognized', result.stderr)
@@ -463,8 +463,8 @@ class BootstrapTest(BootstrapFixture):
     def test_unrecognized_service_lock_markers_are_preserved(self):
         self.release('v1.2.3')
         self.assert_panel_access(self.install())
-        lock = self.prefix / 'var/run/axui/action.lock'
-        nested = (self.prefix / 'tmp').resolve() / 'axui-release.abc/de/.axui-install-v1/action.lock'
+        lock = self.prefix / 'var/run/poxui/action.lock'
+        nested = (self.prefix / 'tmp').resolve() / 'poxui-release.abc/de/.poxui-install-v1/action.lock'
         for target in (str(nested), f'{ACTION_GATE}/action.lock\n'):
             with self.subTest(target=target):
                 lock.symlink_to(target)
@@ -478,7 +478,7 @@ class BootstrapTest(BootstrapFixture):
                     lock.unlink()
 
     def test_service_lock_rejects_linked_inner_directories(self):
-        state = self.prefix / 'var/run/axui'
+        state = self.prefix / 'var/run/poxui'
         lock = state / 'action.lock'
         foreign = self.root / 'foreign-lock'
         foreign.mkdir()
@@ -513,7 +513,7 @@ class BootstrapTest(BootstrapFixture):
         self.assert_panel_access(self.install())
         self.release('v1.2.4')
         self.executable(self.prefix / 'bin/opkg', '''
-printf '%s\\n' "$*" >> "$AXUI_PREFIX/package-calls"
+printf '%s\\n' "$*" >> "$POXUI_PREFIX/package-calls"
 case "$*" in
     update) exit 0 ;;
     'install flock') ln -s "$FIXTURE_FLOCK" "$PACKAGED_FLOCK" ;;
@@ -530,13 +530,13 @@ esac''')
         for name in ('iptables', 'iptables-restore'):
             (self.prefix / 'sbin' / name).unlink()
         self.executable(self.prefix / 'bin/opkg', '''
-printf '%s\\n' "$*" >> "$AXUI_PREFIX/package-calls"
+printf '%s\\n' "$*" >> "$POXUI_PREFIX/package-calls"
 case "$*" in
     update) exit 0 ;;
     'install iptables')
         for tool in iptables iptables-restore; do
-            printf '#!/bin/sh\\nexit 0\\n' > "$AXUI_PREFIX/sbin/$tool"
-            chmod 755 "$AXUI_PREFIX/sbin/$tool"
+            printf '#!/bin/sh\\nexit 0\\n' > "$POXUI_PREFIX/sbin/$tool"
+            chmod 755 "$POXUI_PREFIX/sbin/$tool"
         done ;;
     *) exit 2 ;;
 esac''')
@@ -547,11 +547,11 @@ esac''')
         self.assertEqual((self.prefix / 'package-calls').read_text().splitlines(), ['update', 'install iptables'])
 
     def test_managed_update_refuses_to_install_missing_flock(self):
-        first = self.release('v1.2.3', stop='touch "$AXUI_PREFIX/service-stopped"; rm -f "$state"')
+        first = self.release('v1.2.3', stop='touch "$POXUI_PREFIX/service-stopped"; rm -f "$state"')
         self.assert_panel_access(self.install())
         self.release('v1.2.4')
         self.executable(self.prefix / 'bin/opkg', '''
-printf '%s\\n' "$*" >> "$AXUI_PREFIX/package-calls"
+printf '%s\\n' "$*" >> "$POXUI_PREFIX/package-calls"
 exit 0''')
         result = self.install_without_system_flock(
             '--version', 'v1.2.4', '--expect-current', 'v1.2.3', '--expect-variant', 'micro',
@@ -566,12 +566,12 @@ exit 0''')
         self.assert_release('v1.2.3')
 
     def test_managed_update_refuses_to_install_missing_iptables(self):
-        first = self.release('v1.2.3', stop='touch "$AXUI_PREFIX/service-stopped"; rm -f "$state"')
+        first = self.release('v1.2.3', stop='touch "$POXUI_PREFIX/service-stopped"; rm -f "$state"')
         self.assert_panel_access(self.install())
         (self.prefix / 'sbin/iptables').unlink()
         self.release('v1.2.4')
         self.executable(self.prefix / 'bin/opkg', '''
-printf '%s\\n' "$*" >> "$AXUI_PREFIX/package-calls"
+printf '%s\\n' "$*" >> "$POXUI_PREFIX/package-calls"
 exit 0''')
         result = self.install(
             '--version', 'v1.2.4', '--expect-current', 'v1.2.3', '--expect-variant', 'micro',
@@ -590,7 +590,7 @@ exit 0''')
         self.assert_panel_access(self.install())
         self.release('v1.2.4')
         self.executable(self.prefix / 'bin/opkg', '''
-printf '%s\\n' "$*" >> "$AXUI_PREFIX/package-calls"
+printf '%s\\n' "$*" >> "$POXUI_PREFIX/package-calls"
 exit 1''')
         result = self.install(
             '--version', 'v1.2.4', '--expect-current', 'v1.2.3', '--expect-variant', 'micro',
@@ -605,17 +605,17 @@ exit 1''')
         self.assertIn('--uninstall cannot be combined', result.stderr)
 
     def test_release_bootstrap_fallback_carries_no_pkg_install_and_refuses_missing_iptables(self):
-        first = self.release('v1.2.3', stop='touch "$AXUI_PREFIX/service-stopped"; rm -f "$state"')
+        first = self.release('v1.2.3', stop='touch "$POXUI_PREFIX/service-stopped"; rm -f "$state"')
         self.assert_panel_access(self.install())
         (self.prefix / 'sbin/iptables').unlink()
         self.executable(self.prefix / 'bin/opkg', '''
-printf '%s\\n' "$*" >> "$AXUI_PREFIX/package-calls"
+printf '%s\\n' "$*" >> "$POXUI_PREFIX/package-calls"
 exit 0''')
         folder = self.release('v1.2.4', dry_run='''
-if [ -f "$AXUI_PREFIX/preflight-attempted" ]; then
+if [ -f "$POXUI_PREFIX/preflight-attempted" ]; then
     exit 0
 fi
-touch "$AXUI_PREFIX/preflight-attempted"
+touch "$POXUI_PREFIX/preflight-attempted"
 exit 1
 ''').parent
         (folder / 'bootstrap.sh').write_bytes(self.bootstrap_script.read_bytes())
@@ -633,19 +633,19 @@ exit 1
         self.assert_release('v1.2.3')
 
     def test_release_bootstrap_fallback_stops_when_old_bootstrap_rejects_no_pkg_install(self):
-        first = self.release('v1.2.3', stop='touch "$AXUI_PREFIX/service-stopped"; rm -f "$state"')
+        first = self.release('v1.2.3', stop='touch "$POXUI_PREFIX/service-stopped"; rm -f "$state"')
         self.assert_panel_access(self.install())
         self.executable(self.prefix / 'bin/opkg', '''
-printf '%s\\n' "$*" >> "$AXUI_PREFIX/package-calls"
+printf '%s\\n' "$*" >> "$POXUI_PREFIX/package-calls"
 exit 0''')
         folder = self.release('v0.10.2').parent
         (folder / 'install.sh').write_text('exit 17\n')
         (folder / 'bootstrap.sh').write_text('''
 set -eu
-printf '%s\\n' "$*" >> "$AXUI_PREFIX/fallback-calls"
+printf '%s\\n' "$*" >> "$POXUI_PREFIX/fallback-calls"
 for arg do
     if [ "$arg" = --no-pkg-install ]; then
-        echo 'AxUI: unknown option: --no-pkg-install' >&2
+        echo 'PoxUI: unknown option: --no-pkg-install' >&2
         exit 1
     fi
 done
@@ -677,11 +677,11 @@ exit 0
         (folder / 'bootstrap.sh').write_text('''
 set -eu
 test "$*" = '--version v0.10.2 --expect-current v1.2.3 --require-guard --without-trusttunnel'
-test -f "$AXUI_PREFIX/running"
-lock="$AXUI_PREFIX/var/lock/axui-install.lock"
+test -f "$POXUI_PREFIX/running"
+lock="$POXUI_PREFIX/var/lock/poxui-install.lock"
 mkdir "$lock"
 rmdir "$lock"
-printf '%s\\n' "$*" >> "$AXUI_PREFIX/fallback"
+printf '%s\\n' "$*" >> "$POXUI_PREFIX/fallback"
 ''')
         self.write_checksums(folder)
         result = self.bootstrap('--version', 'v0.10.2', '--expect-current', 'v1.2.3',
@@ -706,12 +706,12 @@ printf '%s\\n' "$*" >> "$AXUI_PREFIX/fallback"
     def test_checked_release_bootstrap_completes_install(self):
         folder = self.release(
             'v0.10.2', dry_run='''
-if [ -f "$AXUI_PREFIX/preflight-attempted" ]; then
-    test -z "${AXUI_BOOTSTRAP_RETRY+x}" &&
-        test "$(find "$AXUI_PREFIX/tmp" -name axui-micro-linux-arm64 | wc -l)" -eq 1
+if [ -f "$POXUI_PREFIX/preflight-attempted" ]; then
+    test -z "${POXUI_BOOTSTRAP_RETRY+x}" &&
+        test "$(find "$POXUI_PREFIX/tmp" -name poxui-micro-linux-arm64 | wc -l)" -eq 1
     exit $?
 fi
-touch "$AXUI_PREFIX/preflight-attempted"
+touch "$POXUI_PREFIX/preflight-attempted"
 exit 1
 ''').parent
         (folder / 'bootstrap.sh').write_bytes(self.bootstrap_script.read_bytes())
@@ -720,14 +720,14 @@ exit 1
         self.assert_panel_access(result)
         self.assert_release('v0.10.2')
         self.assertTrue((self.prefix / 'running').exists())
-        self.assertFalse((self.prefix / 'var/lock/axui-install.lock').exists())
+        self.assertFalse((self.prefix / 'var/lock/poxui-install.lock').exists())
 
     def test_bad_fallback_checksum_is_not_executed(self):
         folder = self.release('v0.10.2', dry_run='exit 1').parent
         script = folder / 'bootstrap.sh'
         script.write_text('exit 0\n')
         self.write_checksums(folder)
-        script.write_text('touch "$AXUI_PREFIX/unverified-script-ran"\n')
+        script.write_text('touch "$POXUI_PREFIX/unverified-script-ran"\n')
         result = self.install('--version', 'v0.10.2')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('SHA256 mismatch for bootstrap.sh', result.stderr)
@@ -744,26 +744,26 @@ exit 1
         requests = self.requests.read_text().splitlines()
         self.assertEqual(sum(url.endswith('/v0.10.2/bootstrap.sh') for url in requests), 1)
         self.assertEqual(sum(url.endswith('/releases/latest') for url in requests), 1)
-        self.assertFalse((self.prefix / 'var/lock/axui-install.lock').exists())
-        self.assertEqual(list((self.prefix / 'tmp').glob('axui-release.*')), [])
+        self.assertFalse((self.prefix / 'var/lock/poxui-install.lock').exists())
+        self.assertEqual(list((self.prefix / 'tmp').glob('poxui-release.*')), [])
         self.assertFalse(self.binary.exists())
 
     def test_uninstall_authenticates_with_historical_controller(self):
         self.release('v1.2.3')
         self.assert_panel_access(self.install())
-        shutil.copyfile(ROOT / 'test/install/fixtures/S99axui-v0.9.1', self.service)
-        pidfile = self.prefix / 'var/run/axui/pid'
+        shutil.copyfile(ROOT / 'test/install/fixtures/S99poxui-v0.9.1', self.service)
+        pidfile = self.prefix / 'var/run/poxui/pid'
         pidfile.write_text('4242\n')
         # Simulate the old daemon exiting after the status check but before
         # stop, so the real historical script can exercise its token check.
         self.command('readlink', '''
 case "$*" in
     /proc/4242/exe)
-        seen="$AXUI_PREFIX/seen-old-daemon"
+        seen="$POXUI_PREFIX/seen-old-daemon"
         [ ! -e "$seen" ] || exit 1
         touch "$seen"
-        printf '%s\\n' "$AXUI_PREFIX/bin/axui" ;;
-    "-f $AXUI_PREFIX/bin/axui") printf '%s\\n' "$AXUI_PREFIX/bin/axui" ;;
+        printf '%s\\n' "$POXUI_PREFIX/bin/poxui" ;;
+    "-f $POXUI_PREFIX/bin/poxui") printf '%s\\n' "$POXUI_PREFIX/bin/poxui" ;;
     *) exec /usr/bin/readlink "$@" ;;
 esac''')
         result = self.install('--uninstall')
@@ -773,7 +773,7 @@ esac''')
 
     def test_uninstall_stops_service_and_preserves_settings_without_network(self):
         asset = self.release('v0.9.3')
-        asset.rename(asset.with_name('axui-linux-arm64'))
+        asset.rename(asset.with_name('poxui-linux-arm64'))
         self.write_checksums(asset.parent)
         self.bootstrap_script = ROOT / 'test/install/fixtures/bootstrap-external-client.sh'
         installed = self.install('--version', 'v0.9.3', '--without-trusttunnel')
@@ -786,11 +786,11 @@ esac''')
         self.executable(client, 'exit 0')
         before = self.requests.read_bytes()
         self.command('curl', 'echo attempted >> "$REQUESTS"; exit 6')
-        self.executable(self.prefix / 'bin/opkg', 'touch "$AXUI_PREFIX/unexpected-opkg"; exit 1')
-        lock = self.prefix / 'var/lock/axui-install.lock'
-        action_lock = self.prefix / 'var/run/axui/action.lock'
-        installer_target = '.axui-install-v1/axui-install.lock'
-        action_target = str((self.prefix / 'tmp').resolve() / 'axui-release.abcdef/.axui-install-v1/action.lock')
+        self.executable(self.prefix / 'bin/opkg', 'touch "$POXUI_PREFIX/unexpected-opkg"; exit 1')
+        lock = self.prefix / 'var/lock/poxui-install.lock'
+        action_lock = self.prefix / 'var/run/poxui/action.lock'
+        installer_target = '.poxui-install-v1/poxui-install.lock'
+        action_target = str((self.prefix / 'tmp').resolve() / 'poxui-release.abcdef/.poxui-install-v1/action.lock')
         for path, target in ((lock, None), (lock, installer_target),
                              (action_lock, None), (action_lock, action_target),
                              (action_lock, f'{ACTION_GATE}/action.lock')):
@@ -857,7 +857,7 @@ esac''')
 
         hook.unlink()
         target = self.root / 'operator-hook'
-        target.write_text('#!/bin/sh\n# axui-netfilter-hook-v1\n')
+        target.write_text('#!/bin/sh\n# poxui-netfilter-hook-v1\n')
         hook.symlink_to(target)
         self.assertEqual(self.bootstrap('--uninstall').returncode, 0)
         self.assertTrue(hook.is_symlink())
@@ -874,9 +874,9 @@ esac''')
         self.assertTrue(hook.exists())
 
     def netfilter_hook(self):
-        hook = self.prefix / 'etc/ndm/netfilter.d/99-axui.sh'
+        hook = self.prefix / 'etc/ndm/netfilter.d/99-poxui.sh'
         hook.parent.mkdir(parents=True)
-        self.executable(hook, '# axui-netfilter-hook-v1\nexit 0')
+        self.executable(hook, '# poxui-netfilter-hook-v1\nexit 0')
         return hook
 
     def test_uninstall_refuses_an_unmanaged_binary(self):
@@ -905,7 +905,7 @@ esac''')
         service = self.service.read_bytes()
         self.command('rm', """
 for path in "$@"; do
-    [ "$path" != "$AXUI_PREFIX/etc/init.d/S99axui" ] || exit 1
+    [ "$path" != "$POXUI_PREFIX/etc/init.d/S99poxui" ] || exit 1
 done
 exec /bin/rm "$@"
 """)
@@ -925,7 +925,7 @@ exec /bin/rm "$@"
         self.command('rm', """
 /bin/rm "$@" || exit
 for path in "$@"; do
-    [ "$path" != "$AXUI_PREFIX/etc/ndm/netfilter.d/99-axui.sh" ] || exit 1
+    [ "$path" != "$POXUI_PREFIX/etc/ndm/netfilter.d/99-poxui.sh" ] || exit 1
 done
 """)
 
@@ -989,7 +989,7 @@ done
         self.assertIn(f'Retrieve existing panel token: {self.token_command()}\n', result.stdout)
         self.assert_release('v1.2.4', 'v1.2.3')
         self.assertTrue((self.prefix / 'running').exists())
-        self.assertEqual(self.binary.read_bytes(), (self.mirror / 'v1.2.4/axui-micro-linux-arm64').read_bytes())
+        self.assertEqual(self.binary.read_bytes(), (self.mirror / 'v1.2.4/poxui-micro-linux-arm64').read_bytes())
         self.assert_url_queries(2)
 
     def test_micro_bootstrap_keeps_old_external_client_optout(self):
@@ -1098,19 +1098,19 @@ done
 
     def test_entware_update_waits_for_xtables_before_switching(self):
         first = self.release('v1.2.3', stop='''
-cp "$REQUESTS" "$AXUI_PREFIX/requests-before-stop"
-touch "$AXUI_PREFIX/stopped"
+cp "$REQUESTS" "$POXUI_PREFIX/requests-before-stop"
+touch "$POXUI_PREFIX/stopped"
 rm -f "$state"
 ''')
         self.assert_panel_access(self.install())
         second = self.release('v1.2.4')
         self.executable(self.prefix / 'sbin/iptables', '''
 if [ "$*" != "-t nat -S" ]; then exit 0; fi
-[ -f "$AXUI_PREFIX/running" ] && [ ! -e "$AXUI_PREFIX/stopped" ] || exit 1
+[ -f "$POXUI_PREFIX/running" ] && [ ! -e "$POXUI_PREFIX/stopped" ] || exit 1
 case "$NAT_PROBE" in
     missing) echo 'Table does not exist' >&2; exit 3 ;;
     transient)
-        if [ -e "$AXUI_PREFIX/waited" ]; then
+        if [ -e "$POXUI_PREFIX/waited" ]; then
             echo 'NAT probe warning from iptables' >&2
             exit 0
         fi
@@ -1119,7 +1119,7 @@ esac
 echo 'Another app is currently holding the xtables lock. Perhaps you want to use the -w option?' >&2
 exit 4
 ''')
-        self.command('sleep', 'echo "$1" >> "$AXUI_PREFIX/waited"')
+        self.command('sleep', 'echo "$1" >> "$POXUI_PREFIX/waited"')
         waited = self.prefix / 'waited'
         for state, error, delays in (
             ('busy', 'xtables lock remained busy', ['1', '1', '1']),
@@ -1137,9 +1137,9 @@ exit 4
                     self.assertTrue((self.prefix / 'stopped').exists())
                     before_stop = (self.prefix / 'requests-before-stop').read_text()
                     self.assertEqual(self.requests.read_text(), before_stop)
-                    for asset in ('SHA256SUMS', 'axui-micro-linux-arm64', 'S99axui', 'install.sh'):
+                    for asset in ('SHA256SUMS', 'poxui-micro-linux-arm64', 'S99poxui', 'install.sh'):
                         self.assertIn(f'/releases/download/v1.2.4/{asset}',
-                                      [url.removeprefix('https://github.com/n0namenull/axui')
+                                      [url.removeprefix('https://github.com/n0namenull/poxui')
                                        for url in before_stop.splitlines()])
                 else:
                     self.assertNotEqual(result.returncode, 0)
@@ -1150,14 +1150,14 @@ exit 4
                 self.assertEqual(waited.read_text().splitlines() if waited.exists() else [], delays)
 
     def test_entware_preflight_rejects_changed_staged_binary(self):
-        first = self.release('v1.2.3', stop='touch "$AXUI_PREFIX/stopped"; rm -f "$state"')
+        first = self.release('v1.2.3', stop='touch "$POXUI_PREFIX/stopped"; rm -f "$state"')
         self.assert_panel_access(self.install())
         folder = self.release('v1.2.4').parent
         self.executable(folder / 'install.sh', '''
 mkdir -p "$2/bin"
 printf '#!/bin/sh\\nexit 0\\n' > "$4"
-cp "$4" "$2/bin/axui"
-chmod 755 "$2/bin/axui"
+cp "$4" "$2/bin/poxui"
+chmod 755 "$2/bin/poxui"
 ''')
         self.write_checksums(folder)
 
@@ -1177,11 +1177,11 @@ chmod 755 "$2/bin/axui"
         self.release('v1.2.4', start=False)
         self.command('mv', '''
 for path in "$@"; do target=$path; done
-if [ "$target" = "$AXUI_PREFIX/etc/init.d/S99axui" ] &&
-    [ -f "$AXUI_PREFIX/controller-replaced" ]; then
+if [ "$target" = "$POXUI_PREFIX/etc/init.d/S99poxui" ] &&
+    [ -f "$POXUI_PREFIX/controller-replaced" ]; then
     exit 1
-elif [ "$target" = "$AXUI_PREFIX/etc/init.d/S99axui" ]; then
-    touch "$AXUI_PREFIX/controller-replaced"
+elif [ "$target" = "$POXUI_PREFIX/etc/init.d/S99poxui" ]; then
+    touch "$POXUI_PREFIX/controller-replaced"
 fi
 exec /bin/mv "$@"
 ''')
@@ -1190,11 +1190,11 @@ exec /bin/mv "$@"
 
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('rollback failed; recovery files retained', result.stderr)
-        (work,) = (self.prefix / 'tmp').glob('axui-release.*')
+        (work,) = (self.prefix / 'tmp').glob('poxui-release.*')
         previous = work / 'previous'
-        self.assertEqual((previous / 'bin/axui').read_bytes(), first.read_bytes())
-        self.assertEqual((previous / 'etc/init.d/S99axui').read_bytes(), service)
-        self.assertEqual((previous / 'share/axui/release').read_bytes(), release)
+        self.assertEqual((previous / 'bin/poxui').read_bytes(), first.read_bytes())
+        self.assertEqual((previous / 'etc/init.d/S99poxui').read_bytes(), service)
+        self.assertEqual((previous / 'share/poxui/release').read_bytes(), release)
         self.assertEqual(self.binary.read_bytes(), first.read_bytes())
 
     def test_failed_start_restores_previous_release(self):
@@ -1250,7 +1250,7 @@ exec /bin/mv "$@"
         release = self.release('v1.2.3', arch='armv5')
         self.assert_panel_access(self.install())
         self.assertEqual(self.binary.read_bytes(), release.read_bytes())
-        self.assertIn('/v1.2.3/axui-micro-linux-armv5', self.requests.read_text())
+        self.assertIn('/v1.2.3/poxui-micro-linux-armv5', self.requests.read_text())
 
     def test_expected_release_requires_managed_version_metadata(self):
         result = self.install('--version', 'v1.2.4', '--expect-current', 'v1.2.3')
@@ -1295,7 +1295,7 @@ exec /bin/mv "$@"
         first = self.release('v1.2.3')
         self.assertEqual(self.install().returncode, 0)
         self.release('v1.2.4')
-        lock = self.prefix / 'var/run/axui/action.lock'
+        lock = self.prefix / 'var/run/poxui/action.lock'
         lock.mkdir(parents=True)
         result = self.install('--version', 'v1.2.4')
         self.assertNotEqual(result.returncode, 0)
@@ -1313,6 +1313,6 @@ class SpacedPrefixBootstrapTest(BootstrapFixture):
         result = self.install()
         self.assert_panel_access(result)
         self.assertIn(' ', str(self.prefix))
-        self.assertIn(f"'{self.prefix}/bin/axui'", result.stdout)
+        self.assertIn(f"'{self.prefix}/bin/poxui'", result.stdout)
         self.assertIn(f"'{self.config}'", result.stdout)
         self.assert_url_queries(1)

@@ -17,6 +17,24 @@ export function isUdpPortGroup(group: Group): group is Group & { udp_ports: [str
   return !!group.udp_ports?.length
 }
 
+// Domain-only targets reserved by the Geneva section; they exist only when the
+// config carries it, mirroring the backend's reservation.
+export const GENEVA_TARGETS = ['geneva', 'vpn-only', 'direct-only'] as const
+
+export function hasGenevaSection(config: { geneva?: unknown } | null | undefined): boolean {
+  return !!config?.geneva
+}
+
+// The geneva target routes through Geneva checks with a VPN/block fallback;
+// the other two are strict path exceptions.
+export function isGenevaTarget(target: string): boolean {
+  return target === 'geneva'
+}
+
+export function isStrictTarget(target: string): boolean {
+  return target === 'vpn-only' || target === 'direct-only'
+}
+
 // Match the backend's ASCII decimal bounds and Unicode whitespace handling.
 export function validUdpPort(value: unknown): boolean {
   if (typeof value !== 'string') return false

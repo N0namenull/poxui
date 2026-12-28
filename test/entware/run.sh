@@ -14,7 +14,7 @@ arm64)
     platform=linux/arm64
     feed=https://bin.entware.net/aarch64-k3.10
     goarch=arm64
-    image=axui-adguard-test-arm64
+    image=poxui-adguard-test-arm64
     ;;
 amd64)
     platform=linux/amd64
@@ -32,7 +32,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-CGO_ENABLED=0 GOOS=linux GOARCH=$goarch "$@" build -tags "$tags" -o "$work/axui" ./cmd/axui
+CGO_ENABLED=0 GOOS=linux GOARCH=$goarch "$@" build -tags "$tags" -o "$work/poxui" ./cmd/poxui
 CGO_ENABLED=0 GOOS=linux GOARCH=$goarch "$@" build -o "$work/probe" ./test/netns/microprobe
 CGO_ENABLED=0 GOOS=linux GOARCH=$goarch "$@" build -o "$work/peer" ./test/netns/sbserver
 "$@" run ./test/memory/testdata/geoip "$work/geo-inputs"
@@ -43,5 +43,5 @@ docker run --rm --init --privileged --platform "$platform" \
     -v "$work:/binaries:ro" -v "$PWD/test/entware:/work:ro" \
     -v "$PWD/test/netns/micro.sh:/micro.sh:ro" \
     -v "$PWD/test/entware/geo-service.sh:/platform-service.sh:ro" \
-    -v "$PWD/tools/S99axui:/platform-controller:ro" \
+    -v "$PWD/tools/S99poxui:/platform-controller:ro" \
     debian:bookworm-slim sh /micro.sh entware

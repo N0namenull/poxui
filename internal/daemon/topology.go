@@ -9,10 +9,10 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/n0namenull/axui/internal/compile"
-	"github.com/n0namenull/axui/internal/engine"
-	"github.com/n0namenull/axui/internal/model"
-	"github.com/n0namenull/axui/internal/netfilter"
+	"github.com/n0namenull/poxui/internal/compile"
+	"github.com/n0namenull/poxui/internal/engine"
+	"github.com/n0namenull/poxui/internal/model"
+	"github.com/n0namenull/poxui/internal/netfilter"
 	"github.com/sagernet/sing-box/common/redir"
 	"github.com/sagernet/sing/common/control"
 )
@@ -141,6 +141,7 @@ func (d *Daemon) reconcileTopologyLocked(ctx context.Context, topology netfilter
 		d.topology = topology
 		return topology, true
 	}
+	d.fenceGeneva()
 	previousNeighbors := d.neighbors
 	d.neighbors = d.readNeighbors(topology.Ingress.Interfaces, multiLAN)
 	routing := d.ndms.acceptedFor(d.cfg)

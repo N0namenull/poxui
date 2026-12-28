@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	httpPanelCookie   = "axui_token" // HTTP sign-in replaces the legacy cookie.
-	httpsPanelCookie  = "__Host-axui_session"
+	httpPanelCookie   = "poxui_token" // HTTP sign-in replaces the legacy cookie.
+	httpsPanelCookie  = "__Host-poxui_session"
 	panelSessionTTL   = 30 * 24 * time.Hour
 	panelSessionLimit = 32
 )

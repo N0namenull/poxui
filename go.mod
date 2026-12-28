@@ -1,4 +1,4 @@
-module github.com/n0namenull/axui
+module github.com/n0namenull/poxui
 
 go 1.27.5
 

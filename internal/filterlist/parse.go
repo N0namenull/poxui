@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/model"
 )
 
 // MaxBytes bounds the downloaded text accepted by Parse.

@@ -14,10 +14,10 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/n0namenull/axui/internal/daemon"
-	"github.com/n0namenull/axui/internal/journal"
-	"github.com/n0namenull/axui/internal/model"
-	"github.com/n0namenull/axui/internal/stats"
+	"github.com/n0namenull/poxui/internal/daemon"
+	"github.com/n0namenull/poxui/internal/journal"
+	"github.com/n0namenull/poxui/internal/model"
+	"github.com/n0namenull/poxui/internal/stats"
 )
 
 type fakeDaemon struct {
@@ -304,14 +304,14 @@ func TestPanelAccessChangeRequiresToken(t *testing.T) {
 		name, api, token string
 		want             int
 	}{
-		{"unchanged without token", api("0.0.0.0:8086", "/opt/etc/axui/token", trusted), "", http.StatusOK},
+		{"unchanged without token", api("0.0.0.0:8086", "/opt/etc/poxui/token", trusted), "", http.StatusOK},
 		{"token file without token", api("0.0.0.0:8086", "/etc/hostname", trusted), "", http.StatusForbidden},
-		{"listener without token", api("0.0.0.0:9000", "/opt/etc/axui/token", trusted), "", http.StatusForbidden},
-		{"TLS without token", api("0.0.0.0:8086", "/opt/etc/axui/token", trusted+cert+key), "", http.StatusForbidden},
-		{"TLS with token", api("0.0.0.0:8086", "/opt/etc/axui/token", trusted+cert+key), "secret", http.StatusOK},
-		{"incomplete TLS with token", api("0.0.0.0:8086", "/opt/etc/axui/token", trusted+cert), "secret", http.StatusUnprocessableEntity},
-		{"wider network without token", api("0.0.0.0:8086", "/opt/etc/axui/token", `,"no_token_from":["0.0.0.0/0"]`), "", http.StatusForbidden},
-		{"removed network without token", api("0.0.0.0:8086", "/opt/etc/axui/token", ""), "", http.StatusForbidden},
+		{"listener without token", api("0.0.0.0:9000", "/opt/etc/poxui/token", trusted), "", http.StatusForbidden},
+		{"TLS without token", api("0.0.0.0:8086", "/opt/etc/poxui/token", trusted+cert+key), "", http.StatusForbidden},
+		{"TLS with token", api("0.0.0.0:8086", "/opt/etc/poxui/token", trusted+cert+key), "secret", http.StatusOK},
+		{"incomplete TLS with token", api("0.0.0.0:8086", "/opt/etc/poxui/token", trusted+cert), "secret", http.StatusUnprocessableEntity},
+		{"wider network without token", api("0.0.0.0:8086", "/opt/etc/poxui/token", `,"no_token_from":["0.0.0.0/0"]`), "", http.StatusForbidden},
+		{"removed network without token", api("0.0.0.0:8086", "/opt/etc/poxui/token", ""), "", http.StatusForbidden},
 		{"token file with token", api("0.0.0.0:8086", "/etc/hostname", trusted), "secret", http.StatusOK},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -344,7 +344,7 @@ func TestDemoRefusesTokenlessPanelAccessChange(t *testing.T) {
 	if w := do(t, s.Handler(), http.MethodPut, "/api/config", body, "", lan); w.Code != http.StatusForbidden {
 		t.Fatalf("tokenless demo PUT changing panel access: %d %s", w.Code, w.Body)
 	}
-	if got := demo.Config().API.TokenFile; got != "/opt/etc/axui/token" {
+	if got := demo.Config().API.TokenFile; got != "/opt/etc/poxui/token" {
 		t.Fatalf("demo token file changed to %q", got)
 	}
 }

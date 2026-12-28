@@ -28,14 +28,14 @@ class IpkTest(unittest.TestCase):
 
     def build(self, version='1.2.3', entware=False):
         prefix = 'opt' if entware else 'usr'
-        controller = 'opt/etc/init.d/S99axui' if entware else 'etc/init.d/axui'
+        controller = 'opt/etc/init.d/S99poxui' if entware else 'etc/init.d/poxui'
         self.files = {
-            f'{prefix}/bin/axui': (b'\x7fELF\xff\x00' * 4096, 0o755),
+            f'{prefix}/bin/poxui': (b'\x7fELF\xff\x00' * 4096, 0o755),
             controller: (b'#!/bin/sh\nexit 0\n', 0o755),
-            f'{prefix}/share/axui/package-owner': (b'opkg\n', 0o644),
+            f'{prefix}/share/poxui/package-owner': (b'opkg\n', 0o644),
         }
         if not entware:
-            self.files['lib/upgrade/keep.d/axui'] = (b'/etc/axui/\n', 0o644)
+            self.files['lib/upgrade/keep.d/poxui'] = (b'/etc/poxui/\n', 0o644)
         for name, (contents, mode) in self.files.items():
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -46,13 +46,13 @@ class IpkTest(unittest.TestCase):
         return ipk.build(self.dest, self.root, self.hooks, version, arch, depends, self.keys)
 
     def check_archive(self, package, arch, depends):
-        self.assertEqual(package.name, f'axui_1.2.3-1_{arch}.ipk')
+        self.assertEqual(package.name, f'poxui_1.2.3-1_{arch}.ipk')
         with tarfile.open(package, 'r:gz') as outer:
             self.assertEqual(outer.getnames(), ['./debian-binary', './control.tar.gz', './data.tar.gz'])
             self.assertEqual(outer.extractfile('./debian-binary').read(), b'2.0\n')
             with tarfile.open(fileobj=outer.extractfile('./control.tar.gz'), mode='r:gz') as control:
                 fields = BytesParser().parsebytes(control.extractfile('./control').read())
-                self.assertEqual(fields['Package'], 'axui')
+                self.assertEqual(fields['Package'], 'poxui')
                 self.assertEqual(fields['Version'], '1.2.3-1')
                 self.assertEqual(fields['Architecture'], arch)
                 self.assertEqual(fields['Depends'], depends)
@@ -87,16 +87,16 @@ class IpkTest(unittest.TestCase):
 
     def generate_keys(self, name):
         subprocess.run(['usign', '-G', '-s', self.keys / f'{name}.sec',
-                        '-p', self.keys / f'{name}.pub', '-c', 'AxUI CI only'], check=True)
+                        '-p', self.keys / f'{name}.pub', '-c', 'PoxUI CI only'], check=True)
 
     def test_verified_index_binds_both_packages(self):
-        self.generate_keys('axui')
+        self.generate_keys('poxui')
         packages = [self.build(), self.build('1.2.4')]
         ipk.index(self.dest, self.keys)
         index = self.dest / 'Packages'
         data = index.read_bytes()
         self.assertEqual(gzip.decompress((self.dest / 'Packages.gz').read_bytes()), data)
-        verify = ['usign', '-V', '-p', self.keys / 'axui.pub', '-m', index,
+        verify = ['usign', '-V', '-p', self.keys / 'poxui.pub', '-m', index,
                   '-x', self.dest / 'Packages.sig']
         subprocess.run(verify, check=True)
         records = [BytesParser().parsebytes(record) for record in data.strip().split(b'\n\n')]
@@ -109,7 +109,7 @@ class IpkTest(unittest.TestCase):
         self.assertNotEqual(subprocess.run(verify, capture_output=True).returncode, 0)
 
     def test_legacy_usign_padding_applies_to_both_index_formats(self):
-        self.generate_keys('axui')
+        self.generate_keys('poxui')
         package = self.build()
         ipk.index(self.dest, self.keys)
         output = self.dest / 'Packages'
@@ -127,8 +127,8 @@ class IpkTest(unittest.TestCase):
 
     def test_builder_rejects_mismatched_trust_anchor(self):
         self.build()
-        self.generate_keys('axui')
+        self.generate_keys('poxui')
         self.generate_keys('other')
-        (self.keys / 'other.pub').replace(self.keys / 'axui.pub')
+        (self.keys / 'other.pub').replace(self.keys / 'poxui.pub')
         with self.assertRaises(subprocess.CalledProcessError):
             ipk.index(self.dest, self.keys)

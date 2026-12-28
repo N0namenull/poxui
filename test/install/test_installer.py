@@ -14,7 +14,7 @@ class InstallerTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.prefix = self.root / 'opt'
-        self.source = self.root / 'axui'
+        self.source = self.root / 'poxui'
         self.source.write_text('#!/bin/sh\nexit 0\n')
         self.source.chmod(0o755)
 
@@ -24,7 +24,7 @@ class InstallerTest(unittest.TestCase):
             capture_output=True, text=True, timeout=10)
 
     def test_installs_embedded_engine_without_downloading_external_client(self):
-        config = self.prefix / 'etc/axui/config.yaml'
+        config = self.prefix / 'etc/poxui/config.yaml'
         config.parent.mkdir(parents=True)
         config.write_text('user configuration')
         client = self.prefix / 'bin/trusttunnel_client'
@@ -41,7 +41,7 @@ class InstallerTest(unittest.TestCase):
             env={**os.environ, 'PATH': f'{commands}:{os.environ["PATH"]}'},
             capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
-        installed = self.prefix / 'bin/axui'
+        installed = self.prefix / 'bin/poxui'
         self.assertEqual(installed.read_bytes(), self.source.read_bytes())
         self.assertTrue(os.access(installed, os.X_OK))
         self.assertEqual(config.read_text(), 'user configuration')
@@ -50,7 +50,7 @@ class InstallerTest(unittest.TestCase):
         self.assertCountEqual(installed.parent.iterdir(), [installed, client])
 
     def test_replaces_existing_binary_without_using_prefix_tmp(self):
-        installed = self.prefix / 'bin/axui'
+        installed = self.prefix / 'bin/poxui'
         installed.parent.mkdir(parents=True)
         installed.write_text('old application')
         old = self.root / 'old-application'
@@ -68,16 +68,16 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(list(installed.parent.iterdir()), [installed])
 
     def test_package_owner_blocks_manual_replacement(self):
-        owner = self.prefix / 'share/axui/package-owner'
+        owner = self.prefix / 'share/poxui/package-owner'
         owner.parent.mkdir(parents=True)
         owner.write_text('opkg\n')
         result = self.run_install('--binary', str(self.source))
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('package-managed', result.stderr)
-        self.assertFalse((self.prefix / 'bin/axui').exists())
+        self.assertFalse((self.prefix / 'bin/poxui').exists())
 
     def test_rejects_directory_destination(self):
-        installed = self.prefix / 'bin/axui'
+        installed = self.prefix / 'bin/poxui'
         installed.mkdir(parents=True)
 
         result = self.run_install('--binary', str(self.source))
@@ -97,7 +97,7 @@ class InstallerTest(unittest.TestCase):
         for target in (target_file, target_dir, missing):
             with self.subTest(target=target.name):
                 self.prefix = self.root / f'opt-{target.name}'
-                installed = self.prefix / 'bin/axui'
+                installed = self.prefix / 'bin/poxui'
                 installed.parent.mkdir(parents=True)
                 installed.symlink_to(target)
 
@@ -113,7 +113,7 @@ class InstallerTest(unittest.TestCase):
         self.assertFalse(missing.exists())
 
     def test_missing_binary_preserves_installed_application(self):
-        installed = self.prefix / 'bin/axui'
+        installed = self.prefix / 'bin/poxui'
         installed.parent.mkdir(parents=True)
         installed.write_text('old application')
         result = self.run_install('--binary', str(self.root / 'missing'))
@@ -124,7 +124,7 @@ class InstallerTest(unittest.TestCase):
         self.source.chmod(0o644)
         result = self.run_install('--binary', str(self.source))
         self.assertNotEqual(result.returncode, 0)
-        self.assertFalse((self.prefix / 'bin/axui').exists())
+        self.assertFalse((self.prefix / 'bin/poxui').exists())
 
 
 if __name__ == '__main__':

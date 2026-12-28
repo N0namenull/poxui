@@ -10,13 +10,13 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/n0namenull/axui/internal/compile"
-	"github.com/n0namenull/axui/internal/configstore"
-	"github.com/n0namenull/axui/internal/engine"
-	"github.com/n0namenull/axui/internal/journal"
-	"github.com/n0namenull/axui/internal/microgeo"
-	"github.com/n0namenull/axui/internal/model"
-	"github.com/n0namenull/axui/internal/netfilter"
+	"github.com/n0namenull/poxui/internal/compile"
+	"github.com/n0namenull/poxui/internal/configstore"
+	"github.com/n0namenull/poxui/internal/engine"
+	"github.com/n0namenull/poxui/internal/journal"
+	"github.com/n0namenull/poxui/internal/microgeo"
+	"github.com/n0namenull/poxui/internal/model"
+	"github.com/n0namenull/poxui/internal/netfilter"
 )
 
 // ErrStaleConfig reports a PUT whose base revision no longer matches the
@@ -234,6 +234,7 @@ func (d *Daemon) applyConfigLocked(ctx context.Context, cfg *model.Config, save 
 	d.retireConnectionHistoryLocked(prev, cfg)
 	d.live.Store(cfg)
 	d.dnsAdmission.Resume()
+	d.enableGeneva()
 	d.recoveryConfigStale = false // The saved root and the retained configuration agree again.
 	if activation != nil {
 		d.startupBlocked = nil
@@ -284,6 +285,7 @@ func (d *Daemon) restoreConfigurationLocked(ctx context.Context, cfg *model.Conf
 		d.dnsResumeAfterFirewall = true
 	} else if err == nil {
 		d.dnsAdmission.Resume()
+		d.enableGeneva()
 	}
 	return err
 }
@@ -327,6 +329,9 @@ func (d *Daemon) applyProtectedLocked(ctx context.Context, cfg *model.Config, to
 			return err
 		}
 		prepared = true
+		if rebindScope || !sameRouting(prev, cfg, d.plan, out.Plan) {
+			d.fenceGeneva()
+		}
 		d.dnsAdmission.Suspend()
 		d.dnsResumeAfterFirewall = false
 		if rebindScope {
@@ -371,11 +376,15 @@ func (d *Daemon) applyProtectedLocked(ctx context.Context, cfg *model.Config, to
 		}
 		return atConfigStage(err, "sing-box apply")
 	} else if restarted && prev != nil && d.startupBlocked == nil {
+		d.fenceGeneva()
 		d.coreRestarted = true
 		d.log.Info("sing-box core restarted with new configuration")
 	}
 	d.dependenciesPending = false
 	d.domainFallback.Store(compile.NewDNSFallbackMatcher(cfg))
+	if prev == nil || !cfg.Geneva.Active() || !reflect.DeepEqual(prev.DNS, cfg.DNS) || !reflect.DeepEqual(prev.Groups, cfg.Groups) {
+		d.observations.Reset()
+	}
 
 	if d.dns == nil || d.rollbackPending != nil || rebindScope ||
 		(restarted && cfg.DNS.Route == "connection") ||

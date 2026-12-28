@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/n0namenull/axui/internal/fakeip"
+	"github.com/n0namenull/poxui/internal/fakeip"
 )
 
 var forwardToQUIC = Jump{"filter", "FORWARD", ChainQUIC}

@@ -16,14 +16,14 @@ endpoint="repos/$GH_REPO/releases/$RELEASE_ID"
 
 fail() { echo "Release $RELEASE_TAG: $*" >&2; exit 1; }
 
-# AxUI ships only the Micro payload.
+# PoxUI ships only the Micro payload.
 case "$RELEASE_PAYLOAD" in
     micro) variants=('micro-') ;;
     *) fail 'unknown release payload' ;;
 esac
 
 [[ "$RELEASE_RECOVERY" == true || "$RELEASE_NATIVE" == true ]] ||
-    fail 'draft releases require axui.openwrt'
+    fail 'draft releases require poxui.openwrt'
 
 check_identity() {
     local release revision
@@ -37,18 +37,18 @@ check_identity() {
     [[ "$revision" == "$RELEASE_REVISION" ]] || fail 'tag no longer points to the built commit'
 }
 
-assets=(axui-source.tar.gz axui-notices.tar.gz install.sh BUILD_INFO.txt)
+assets=(poxui-source.tar.gz poxui-notices.tar.gz install.sh BUILD_INFO.txt)
 if [[ "$RELEASE_BOOTSTRAP" == true ]]; then assets+=(bootstrap.sh); fi
-if [[ "$RELEASE_ENTWARE_CONTROLLER" == true ]]; then assets+=(S99axui); fi
-if [[ "$RELEASE_SBOM" == true ]]; then assets+=(axui.spdx.json); fi
+if [[ "$RELEASE_ENTWARE_CONTROLLER" == true ]]; then assets+=(S99poxui); fi
+if [[ "$RELEASE_SBOM" == true ]]; then assets+=(poxui.spdx.json); fi
 read -ra architectures <<< "$RELEASE_ARCHITECTURES"
 for arch in "${architectures[@]}"; do
     [[ "$arch" =~ ^(amd64|386|armv5|arm64|mipsle|mipsbe)$ ]]
     for variant in "${variants[@]}"; do
-        assets+=("axui-${variant}linux-$arch")
+        assets+=("poxui-${variant}linux-$arch")
     done
 done
-if [[ "$RELEASE_NATIVE" == true ]]; then assets+=(axui.openwrt); fi
+if [[ "$RELEASE_NATIVE" == true ]]; then assets+=(poxui.openwrt); fi
 [[ "$(awk '{ print $2 }' SHA256SUMS | LC_ALL=C sort)" == "$(printf '%s\n' "${assets[@]}" | LC_ALL=C sort)" ]] ||
     fail 'checksum manifest does not list exactly the expected files'
 sha256sum --check --strict SHA256SUMS

@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/model"
 )
 
 func TestPresetReintroducedOffEntryIsNotDeleted(t *testing.T) {

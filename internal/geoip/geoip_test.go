@@ -22,8 +22,8 @@ import (
 	"testing/iotest"
 	"time"
 
-	. "github.com/n0namenull/axui/internal/geoip"
-	"github.com/n0namenull/axui/internal/geoip/geoiptest"
+	. "github.com/n0namenull/poxui/internal/geoip"
+	"github.com/n0namenull/poxui/internal/geoip/geoiptest"
 )
 
 var testNets = map[string]string{

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/n0namenull/axui/internal/compile"
+	"github.com/n0namenull/poxui/internal/compile"
 )
 
 // watch refreshes topology and neighbor addresses and restores missing interception rules.
@@ -67,6 +67,11 @@ func (d *Daemon) watch(ctx context.Context) {
 			return
 		}
 		d.neighborUpdatePending = false
+		// Learning the first LAN neighbor is not a policy change in an
+		// all-network configuration. Keep the initiating request admitted.
+		if ndmsChanged || len(d.cfg.Clients) != 0 {
+			d.fenceGeneva()
+		}
 		if err := d.publishCompiledLocked(out); err != nil {
 			d.neighbors = previous
 			d.dependenciesPending = true
@@ -86,6 +91,7 @@ func (d *Daemon) watch(ctx context.Context) {
 				return
 			}
 		} else if restarted {
+			d.fenceGeneva()
 			d.log.Warn("sing-box configuration changed after address updates, core restarted")
 		}
 		d.plan = out.Plan
@@ -100,6 +106,7 @@ func (d *Daemon) watch(ctx context.Context) {
 				return
 			}
 			d.ndms.accepted = routing
+			d.enableGeneva()
 		}
 		if uniqueChanged {
 			if details := neighborsChange(previous.Unique, n.Unique); details != "" {
@@ -110,7 +117,9 @@ func (d *Daemon) watch(ctx context.Context) {
 			return
 		}
 		if !d.planPending {
-			if err := d.installFirewall(ctx); err != nil && ctx.Err() == nil {
+			if err := d.installFirewall(ctx); err == nil {
+				d.enableGeneva()
+			} else if ctx.Err() == nil {
 				d.log.Error("rule update", "err", err)
 			}
 			return

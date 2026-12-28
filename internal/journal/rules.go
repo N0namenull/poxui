@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/n0namenull/axui/internal/compile"
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/compile"
+	"github.com/n0namenull/poxui/internal/model"
 )
 
 // Rule-set tags emitted by internal/compile.

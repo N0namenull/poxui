@@ -12,11 +12,11 @@ import (
 	"time"
 
 	"github.com/miekg/dns"
-	"github.com/n0namenull/axui/internal/compile"
-	"github.com/n0namenull/axui/internal/dnsfront"
-	"github.com/n0namenull/axui/internal/domaincache"
-	"github.com/n0namenull/axui/internal/engine"
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/compile"
+	"github.com/n0namenull/poxui/internal/dnsfront"
+	"github.com/n0namenull/poxui/internal/domaincache"
+	"github.com/n0namenull/poxui/internal/engine"
+	"github.com/n0namenull/poxui/internal/model"
 )
 
 // DomainStatus reports cached DNS routes and file-write status, without certifying
@@ -60,6 +60,9 @@ func (d *Daemon) observeDomainReply(name string, m *dns.Msg, receivedAt time.Tim
 		}
 	}
 	if len(tags) == 0 {
+		if cfg := d.live.Load(); cfg != nil && cfg.Geneva.Active() {
+			d.observations.Observe(name, m, receivedAt)
+		}
 		return dnsfront.AnswerRoute{}
 	}
 	generation := d.eng.Generation()

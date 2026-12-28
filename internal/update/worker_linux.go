@@ -16,7 +16,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/n0namenull/axui/tools"
+	"github.com/n0namenull/poxui/tools"
 	"golang.org/x/sys/unix"
 )
 
@@ -42,7 +42,7 @@ func newEntware(prefix, exe, config, goarch string, log *slog.Logger) *Manager {
 	if !ok || !managedPaths(prefix, exe, config) {
 		return nil
 	}
-	return newManager(filepath.Join(prefix, "share/axui/release"), filepath.Join(prefix, "var/lib/axui/updates"),
+	return newManager(filepath.Join(prefix, "share/poxui/release"), filepath.Join(prefix, "var/lib/poxui/updates"),
 		prefix, filepath.Join(prefix, "bin/sh"), arch, "entware", log)
 }
 
@@ -51,7 +51,7 @@ func newOpenWrt(root, exe, config, goarch string, log *slog.Logger) *Manager {
 	if !ok || !openWrtPaths(root, exe, config) {
 		return nil
 	}
-	return newManager(filepath.Join(root, "usr/share/axui/release"), filepath.Join(root, "usr/share/axui/updates"),
+	return newManager(filepath.Join(root, "usr/share/poxui/release"), filepath.Join(root, "usr/share/poxui/updates"),
 		root, filepath.Join(root, "bin/sh"), arch, "openwrt", log)
 }
 
@@ -85,27 +85,27 @@ func newManager(metadata, dir, prefix, shell, arch, platform string, log *slog.L
 }
 
 func managedPaths(prefix, exe, config string) bool {
-	if config != filepath.Join(prefix, "etc/axui/config.yaml") {
+	if config != filepath.Join(prefix, "etc/poxui/config.yaml") {
 		return false
 	}
-	expected, err := filepath.EvalSymlinks(filepath.Join(prefix, "bin/axui"))
+	expected, err := filepath.EvalSymlinks(filepath.Join(prefix, "bin/poxui"))
 	if err != nil || exe != expected {
 		return false
 	}
-	return regularFile(filepath.Join(prefix, "etc/init.d/S99axui"), true)
+	return regularFile(filepath.Join(prefix, "etc/init.d/S99poxui"), true)
 }
 
 func openWrtPaths(root, exe, config string) bool {
-	if config != filepath.Join(root, "etc/axui/config.yaml") {
+	if config != filepath.Join(root, "etc/poxui/config.yaml") {
 		return false
 	}
-	expected, err := filepath.EvalSymlinks(filepath.Join(root, "usr/bin/axui"))
+	expected, err := filepath.EvalSymlinks(filepath.Join(root, "usr/bin/poxui"))
 	if err != nil || exe != expected {
 		return false
 	}
-	service := filepath.Join(root, "etc/init.d/axui")
+	service := filepath.Join(root, "etc/init.d/poxui")
 	release := filepath.Join(root, "etc/openwrt_release")
-	if !regularFile(service, true) || !hasExactLine(service, "# AxUI OpenWrt service") {
+	if !regularFile(service, true) || !hasExactLine(service, "# PoxUI OpenWrt service") {
 		return false
 	}
 	if !regularFile(release, false) || !openWrtIdentity(release) {
@@ -236,7 +236,7 @@ func (m *Manager) startWorker(current installState, target releaseIdentity, inst
 	defer log.Close()
 	// The installer rejects a record whose installed release is no longer the
 	// single supported build, so a stale record aborts before any replacement.
-	args := []string{"-c", worker, "axui-update", m.shell, filepath.Join(m.dir, "job"), target.tag,
+	args := []string{"-c", worker, "poxui-update", m.shell, filepath.Join(m.dir, "job"), target.tag,
 		"--version", target.tag, "--expect-current", current.Current, "--expect-variant", "micro", "--no-pkg-install"}
 	cmd := exec.Command(m.shell, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
@@ -275,13 +275,13 @@ func installerInput(dir string, script []byte) (*os.File, error) {
 func workerEnv(base []string, platform, prefix string) []string {
 	env := make([]string, 0, len(base)+2)
 	for _, entry := range base {
-		if strings.HasPrefix(entry, "AXUI_PLATFORM=") || strings.HasPrefix(entry, "AXUI_PREFIX=") {
+		if strings.HasPrefix(entry, "POXUI_PLATFORM=") || strings.HasPrefix(entry, "POXUI_PREFIX=") {
 			continue
 		}
 		env = append(env, entry)
 	}
 	if platform != "" {
-		env = append(env, "AXUI_PLATFORM="+platform)
+		env = append(env, "POXUI_PLATFORM="+platform)
 	}
-	return append(env, "AXUI_PREFIX="+prefix)
+	return append(env, "POXUI_PREFIX="+prefix)
 }

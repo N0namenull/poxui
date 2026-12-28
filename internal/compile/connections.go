@@ -8,10 +8,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/n0namenull/axui/internal/awg"
-	"github.com/n0namenull/axui/internal/links"
-	"github.com/n0namenull/axui/internal/model"
-	"github.com/n0namenull/axui/internal/subscription"
+	"github.com/n0namenull/poxui/internal/awg"
+	"github.com/n0namenull/poxui/internal/links"
+	"github.com/n0namenull/poxui/internal/model"
+	"github.com/n0namenull/poxui/internal/subscription"
 )
 
 // ErrSubscriptionProfile identifies a rejected downloaded profile without exposing its contents.
@@ -164,7 +164,7 @@ func connectionGraph(c *model.Config, validateTransport bool) (connOut, error) {
 					usedTags[other.ID] = true
 				}
 			}
-			baseTag := "axui-subscription-egress-" + cn.ID
+			baseTag := "poxui-subscription-egress-" + cn.ID
 			tag := baseTag
 			for i := 1; usedTags[tag]; i++ {
 				tag = baseTag + "-" + strconv.Itoa(i)

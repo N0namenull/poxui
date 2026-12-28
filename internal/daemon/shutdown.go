@@ -4,8 +4,8 @@ import (
 	"context"
 	"runtime/debug"
 
-	"github.com/n0namenull/axui/internal/model"
-	"github.com/n0namenull/axui/internal/netfilter"
+	"github.com/n0namenull/poxui/internal/model"
+	"github.com/n0namenull/poxui/internal/netfilter"
 )
 
 // shutdown removes interception before stopping the services it depends on
@@ -28,6 +28,7 @@ func (d *Daemon) shutdown() {
 
 // stopInterceptionLocked detaches firewall and routing state before closing listeners.
 func (d *Daemon) stopInterceptionLocked() {
+	d.fenceGeneva()
 	d.dnsAdmission.Suspend()
 	d.dnsResumeAfterFirewall = false
 	if d.planOn || d.planPending || d.planDetachPending || d.rollbackPending != nil || d.scopeMayExist {

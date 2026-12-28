@@ -1,15 +1,15 @@
 #!/bin/sh
-# AxUI Entware service
+# PoxUI Entware service
 # Run in a subshell because Entware may source its init scripts.
 (
 set -eu
 umask 077
-prefix=${AXUI_PREFIX:-/opt}
+prefix=${POXUI_PREFIX:-/opt}
 PATH="$prefix/bin:$prefix/sbin:$PATH"
 export PATH
-binary="$prefix/bin/axui"
-state="$prefix/var/run/axui"
-if [ "$prefix" = /opt ]; then state=/var/run/axui; fi
+binary="$prefix/bin/poxui"
+state="$prefix/var/run/poxui"
+if [ "$prefix" = /opt ]; then state=/var/run/poxui; fi
 pidfile="$state/pid"
 startup_state="$state/startup-state"
 startup_wait=90
@@ -26,7 +26,7 @@ lock_standalone() {
         return 0
     fi
 
-    action_namespace=.axui-action-v1
+    action_namespace=.poxui-action-v1
     action_marker="$action_namespace/action.lock"
     [ ! -L "$state/$action_namespace" ] &&
         mkdir -p "$state/$action_namespace" || return 1
@@ -72,12 +72,16 @@ raise_nofile() {
 }
 
 start() {
+    if pidof axui >/dev/null 2>&1; then
+        echo 'PoxUI: axui is running; stop it before starting PoxUI' >&2
+        return 1
+    fi
     existing=
     if owns_pid; then
         if startup_reported "$pid"; then return 0; fi
         existing=$pid
-    elif pidof axui >/dev/null 2>&1; then
-        echo 'AxUI: an unmanaged process is already running' >&2
+    elif pidof poxui >/dev/null 2>&1; then
+        echo 'PoxUI: an unmanaged process is already running' >&2
         return 1
     fi
     # Only a binary that rejects the read-only probe may use the legacy jump check.
@@ -86,7 +90,7 @@ start() {
     case "$probe_status:$protocol" in
         0:1) ;;
         '2:flag provided but not defined: -startup-state-protocol'*) protocol=legacy ;;
-        *) echo 'AxUI: could not determine the startup protocol' >&2; return 1 ;;
+        *) echo 'PoxUI: could not determine the startup protocol' >&2; return 1 ;;
     esac
     if [ -n "$existing" ]; then
         await_startup "$existing" "$protocol"
@@ -97,15 +101,15 @@ start() {
         export SSL_CERT_FILE="$prefix/etc/ssl/certs/ca-certificates.crt"
     fi
     if ! raise_nofile 2>/dev/null; then
-        echo 'AxUI: could not raise the open-file limit to 8192; continuing startup' >&2
+        echo 'PoxUI: could not raise the open-file limit to 8192; continuing startup' >&2
     fi
     # The daemon writes a bounded system journal beside its rule sets.
     # Close fd 8 only for the detached daemon, not for the waiting action.
     (
         trap '' HUP
-        export AXUI_STARTUP_STATE_FILE="$startup_state"
-        exec "$binary" -config "$prefix/etc/axui/config.yaml" \
-            -rule-sets "$prefix/var/lib/axui/rule-sets" \
+        export POXUI_STARTUP_STATE_FILE="$startup_state"
+        exec "$binary" -config "$prefix/etc/poxui/config.yaml" \
+            -rule-sets "$prefix/var/lib/poxui/rule-sets" \
             -iptables "$prefix/sbin/iptables" -iptables-restore "$prefix/sbin/iptables-restore"
     ) </dev/null >/dev/null 2>&1 8<&- &
     child=$!
@@ -123,17 +127,17 @@ await_startup() {
     while [ "$remaining" -gt 0 ]; do
         sleep 1
         if ! owns_pid || [ "$pid" != "$1" ]; then
-            echo 'AxUI: startup failed; daemon exited before reporting readiness; inspect the system journal' >&2
+            echo 'PoxUI: startup failed; daemon exited before reporting readiness; inspect the system journal' >&2
             return 1
         fi
         if startup_reported "$1"; then return 0; fi
         if [ "$2" = legacy ] &&
-            "$prefix/sbin/iptables" -t nat -C PREROUTING -j AXUI_DNS >/dev/null 2>&1; then
+            "$prefix/sbin/iptables" -t nat -C PREROUTING -j POXUI_DNS >/dev/null 2>&1; then
             return 0
         fi
         remaining=$((remaining - 1))
     done
-    echo "AxUI: startup failed; readiness not reported within ${startup_wait}s; inspect the system journal" >&2
+    echo "PoxUI: startup failed; readiness not reported within ${startup_wait}s; inspect the system journal" >&2
     return 1
 }
 
@@ -146,7 +150,7 @@ stop() {
             remaining=$((remaining - 1))
         done
         if owns_pid; then
-            echo "AxUI: process did not stop within ${stop_wait}s after SIGTERM" >&2
+            echo "PoxUI: process did not stop within ${stop_wait}s after SIGTERM" >&2
             return 1
         fi
     fi
@@ -158,12 +162,12 @@ case "${1:-}" in
     start|stop|restart)
         mkdir -p "$state"
         lock="$state/action.lock"
-        if [ -n "${AXUI_SERVICE_LOCK_TOKEN:-}" ]; then
+        if [ -n "${POXUI_SERVICE_LOCK_TOKEN:-}" ]; then
             owner=
             if [ -r "$lock/owner" ]; then read -r owner < "$lock/owner" || :; fi
-            [ "$owner" = "$AXUI_SERVICE_LOCK_TOKEN" ] || { echo 'AxUI: invalid installer lock' >&2; exit 1; }
+            [ "$owner" = "$POXUI_SERVICE_LOCK_TOKEN" ] || { echo 'PoxUI: invalid installer lock' >&2; exit 1; }
         else
-            lock_standalone || { echo 'AxUI: service action already in progress' >&2; exit 1; }
+            lock_standalone || { echo 'PoxUI: service action already in progress' >&2; exit 1; }
         fi
         trap 'exit 1' INT TERM
         case "$1" in
@@ -171,6 +175,6 @@ case "${1:-}" in
             stop) stop ;;
             restart) stop && start ;;
         esac ;;
-    *) echo 'Usage: S99axui {start|stop|restart|check|status}' >&2; exit 2 ;;
+    *) echo 'Usage: S99poxui {start|stop|restart|check|status}' >&2; exit 2 ;;
 esac
 )

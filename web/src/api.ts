@@ -80,5 +80,8 @@ export const api = {
   },
   devices: () => request<Device[]>('GET', '/api/devices'),
   parseLink: (link: string) => request<LinkPreview>('POST', '/api/links/parse', { link }),
+  // Runtime control of the Geneva module; does not touch the draft.
+  genevaPause: () => request<{ ok: boolean }>('POST', '/api/geneva/pause', {}),
+  genevaResume: () => request<{ ok: boolean }>('POST', '/api/geneva/resume', {}),
   stats: (series = false) => request<StatsSnapshot>('GET', `/api/stats${series ? '?series=1' : ''}`),
 }

@@ -7,10 +7,10 @@ from pathlib import Path
 import re
 import subprocess
 
-REPO = 'N0namenull/axui'
-FILES = {f'axui-micro-linux-{a}' for a in ('amd64', '386', 'arm64', 'armv5', 'mipsle', 'mipsbe')} | {
-    'axui-source.tar.gz', 'axui-notices.tar.gz', 'axui.spdx.json', 'BUILD_INFO.txt',
-    'install.sh', 'bootstrap.sh', 'axui.openwrt', 'S99axui',
+REPO = 'N0namenull/poxui'
+FILES = {f'poxui-micro-linux-{a}' for a in ('amd64', '386', 'arm64', 'armv5', 'mipsle', 'mipsbe')} | {
+    'poxui-source.tar.gz', 'poxui-notices.tar.gz', 'poxui.spdx.json', 'BUILD_INFO.txt',
+    'install.sh', 'bootstrap.sh', 'poxui.openwrt', 'S99poxui',
 }
 
 

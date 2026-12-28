@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/n0namenull/axui/internal/configstore"
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/configstore"
+	"github.com/n0namenull/poxui/internal/model"
 )
 
 // ifaceLookup returns addresses configured on a local interface. It must not

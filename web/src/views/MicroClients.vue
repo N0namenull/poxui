@@ -29,6 +29,7 @@ function addNetwork() {
   cfg.value.networks = [...networks.value, { name: '', cidr: '', mode: 'split' as Mode }]
 }
 
+
 function removeNetwork(n: Network) {
   cfg.value.networks = networks.value.filter((x) => x !== n)
 }

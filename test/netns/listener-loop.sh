@@ -7,7 +7,7 @@ set -eu
 ipt=/usr/sbin/iptables-legacy
 restore=/usr/sbin/iptables-legacy-restore
 work=$(mktemp -d)
-fail() { echo "FAIL: $*" >&2; cat "$work/axui.log" >&2; exit 1; }
+fail() { echo "FAIL: $*" >&2; cat "$work/poxui.log" >&2; exit 1; }
 echo 1 >/proc/sys/net/ipv4/ip_forward
 if [ -e /proc/sys/net/bridge/bridge-nf-call-iptables ]; then
 	echo 0 >/proc/sys/net/bridge/bridge-nf-call-iptables
@@ -69,12 +69,12 @@ intercept: {mode: tproxy, tcp_port: 7901, udp_port: 7902}
 networks:
   - {name: LAN, cidr: 192.168.77.0/24, mode: split}
 YAML
-/work/axui -config "$work/config.yaml" -rule-sets "$work/rules" -watch 1s \
-	-iptables "$ipt" -iptables-restore "$restore" >"$work/axui.log" 2>&1 &
+/work/poxui -config "$work/config.yaml" -rule-sets "$work/rules" -watch 1s \
+	-iptables "$ipt" -iptables-restore "$restore" >"$work/poxui.log" 2>&1 &
 daemon=$!
 for attempt in $(seq 1 50); do
-	if "$ipt" -t nat -C PREROUTING -j AXUI_TCP 2>/dev/null &&
-		"$ipt" -t mangle -C PREROUTING -j AXUI_UDP 2>/dev/null &&
+	if "$ipt" -t nat -C PREROUTING -j POXUI_TCP 2>/dev/null &&
+		"$ipt" -t mangle -C PREROUTING -j POXUI_UDP 2>/dev/null &&
 		grep -qx ready "$work/wan.log"; then
 		break
 	fi

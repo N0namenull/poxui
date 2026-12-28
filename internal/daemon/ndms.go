@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/model"
 )
 
 // NDMSPolicy identifies one router-owned policy by its opaque ID.

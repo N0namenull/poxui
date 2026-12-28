@@ -13,7 +13,7 @@ import (
 	"github.com/sagernet/sing-box/adapter"
 	M "github.com/sagernet/sing/common/metadata"
 
-	"github.com/n0namenull/axui/internal/stats"
+	"github.com/n0namenull/poxui/internal/stats"
 )
 
 func TestMemoryByteBudgetEvictsOldestAndClearsSlots(t *testing.T) {
@@ -298,14 +298,14 @@ func TestStalledSubscriberBoundedByMemoryBytes(t *testing.T) {
 
 func TestDedupDoesNotMergeAcrossSkippedOverBudgetEntry(t *testing.T) {
 	base := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
-	small := Entry{Time: base, Level: "WARN", Source: "axui", Message: "repeat-me"}
+	small := Entry{Time: base, Level: "WARN", Source: "poxui", Message: "repeat-me"}
 	budget := entryBytes(&small) * 4
 
 	j := New(Options{Memory: 100, MemoryBytes: budget, Dedup: true})
 
-	first := j.Add(Entry{Time: base, Level: "WARN", Source: "axui", Message: "repeat-me"})
-	oversized := j.Add(Entry{Time: base.Add(time.Second), Level: "WARN", Source: "axui", Message: strings.Repeat("b", int(budget)+1024)})
-	second := j.Add(Entry{Time: base.Add(2 * time.Second), Level: "WARN", Source: "axui", Message: "repeat-me"})
+	first := j.Add(Entry{Time: base, Level: "WARN", Source: "poxui", Message: "repeat-me"})
+	oversized := j.Add(Entry{Time: base.Add(time.Second), Level: "WARN", Source: "poxui", Message: strings.Repeat("b", int(budget)+1024)})
+	second := j.Add(Entry{Time: base.Add(2 * time.Second), Level: "WARN", Source: "poxui", Message: "repeat-me"})
 
 	if first.ID != 1 || oversized.ID != 2 || second.ID != 3 {
 		t.Fatalf("IDs = (%d, %d, %d), want (1, 2, 3)", first.ID, oversized.ID, second.ID)
@@ -326,7 +326,7 @@ func TestDedupDoesNotMergeAcrossSkippedOverBudgetEntry(t *testing.T) {
 	}
 
 	// A genuine consecutive repeat after the second A still deduplicates into ID 3.
-	third := j.Add(Entry{Time: base.Add(3 * time.Second), Level: "WARN", Source: "axui", Message: "repeat-me"})
+	third := j.Add(Entry{Time: base.Add(3 * time.Second), Level: "WARN", Source: "poxui", Message: "repeat-me"})
 	if third.ID != 3 || third.Count != 2 {
 		t.Fatalf("consecutive repeat = %+v, want ID=3 Count=2", third)
 	}

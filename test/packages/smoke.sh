@@ -11,7 +11,7 @@ previous=$(<"$old/version.txt")
 [[ $current =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && $previous =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
 [[ $current != "$previous" ]]
 printf '%s\n' "$previous" "$current" | sort -VC
-for key in axui.pem axui.pub; do cmp "$site/keys/$key" "$old/keys/$key"; done
+for key in poxui.pem poxui.pub; do cmp "$site/keys/$key" "$old/keys/$key"; done
 [[ $(docker version --format '{{.Server.Os}}/{{.Server.Arch}}') == linux/amd64 ]]
 work=$(mktemp -d)
 images=()
@@ -30,9 +30,9 @@ trap 'exit 143' TERM
 bash "$smoke/fixtures.sh" "$work"
 
 # Pin the disposable key in a test copy. Only the download boundary is offline.
-fingerprint=$(sha256sum "$site/keys/axui.pem" | cut -d' ' -f1)
+fingerprint=$(sha256sum "$site/keys/poxui.pem" | cut -d' ' -f1)
 sed "s/2261ff4b6814c696f8e1e03fbeec3a698e1ddc2fc9021ba2514bf6b136ed98b8/$fingerprint/" \
-    tools/packages/axui-entware.sh > "$work/entware/client.sh"
+    tools/packages/poxui-entware.sh > "$work/entware/client.sh"
 
 # Construct a valid index with a foreign signer, keeping the real signed package.
 openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:prime256v1 -out "$work/foreign.key"
@@ -40,7 +40,7 @@ APK_CONFIG=/dev/null apk mkndx --keys-dir "$site/keys" --sign-key "$work/foreign
     --output "$work/apk/packages.adb" "$site/openwrt/25.12/x86_64/"*.apk
 
 for release in 24 25; do
-    image=$(docker import --platform linux/amd64 --change "LABEL axui.packages.owner=${work##*/}" "$work/$release.tar.gz")
+    image=$(docker import --platform linux/amd64 --change "LABEL poxui.packages.owner=${work##*/}" "$work/$release.tar.gz")
     images+=("$image")
 done
 

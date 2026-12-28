@@ -14,7 +14,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/n0namenull/axui/internal/publicip"
+	"github.com/n0namenull/poxui/internal/publicip"
 )
 
 // Provider tokens live in the feed URL; a redirect must not hand them to

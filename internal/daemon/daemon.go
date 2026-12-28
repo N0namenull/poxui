@@ -19,19 +19,20 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/n0namenull/axui/internal/geoip"
+	"github.com/n0namenull/poxui/internal/geneva"
+	"github.com/n0namenull/poxui/internal/geoip"
 
-	"github.com/n0namenull/axui/internal/compile"
-	"github.com/n0namenull/axui/internal/configstore"
-	"github.com/n0namenull/axui/internal/devices"
-	"github.com/n0namenull/axui/internal/dnsfront"
-	"github.com/n0namenull/axui/internal/domaincache"
-	"github.com/n0namenull/axui/internal/engine"
-	"github.com/n0namenull/axui/internal/journal"
-	"github.com/n0namenull/axui/internal/lists"
-	"github.com/n0namenull/axui/internal/model"
-	"github.com/n0namenull/axui/internal/netfilter"
-	"github.com/n0namenull/axui/internal/stats"
+	"github.com/n0namenull/poxui/internal/compile"
+	"github.com/n0namenull/poxui/internal/configstore"
+	"github.com/n0namenull/poxui/internal/devices"
+	"github.com/n0namenull/poxui/internal/dnsfront"
+	"github.com/n0namenull/poxui/internal/domaincache"
+	"github.com/n0namenull/poxui/internal/engine"
+	"github.com/n0namenull/poxui/internal/journal"
+	"github.com/n0namenull/poxui/internal/lists"
+	"github.com/n0namenull/poxui/internal/model"
+	"github.com/n0namenull/poxui/internal/netfilter"
+	"github.com/n0namenull/poxui/internal/stats"
 )
 
 // MaxConfigJSONBytes bounds a complete configuration request.
@@ -72,6 +73,7 @@ type Daemon struct {
 	featureMu         sync.Mutex
 	dnsInfo           DNSInfo
 	domains           *domaincache.Cache
+	observations      domaincache.Observations
 	domainSlots       chan struct{}
 	domainWake        chan struct{}
 	domainUrgent      chan struct{}
@@ -133,6 +135,7 @@ type Daemon struct {
 	// retiredTags holds removed connection IDs until their last flow closes.
 	retiredTags            map[string]struct{}
 	eng                    engine.Engine
+	geneva                 *geneva.Manager
 	dns                    *dnsfront.Server
 	dnsScoped              *dnsfront.Server
 	dnsScopeResolver       *dnsfront.Server
@@ -208,7 +211,7 @@ func New(opt Options) *Daemon {
 		opt.Log = slog.Default()
 	}
 	if opt.RuleSetDir == "" {
-		opt.RuleSetDir = "/opt/var/lib/axui/rule-sets"
+		opt.RuleSetDir = "/opt/var/lib/poxui/rule-sets"
 	}
 	if opt.Journals == nil {
 		opt.Journals = journal.NewSet("")
@@ -233,6 +236,8 @@ func New(opt Options) *Daemon {
 	d.resetDomainGeneration()
 	d.stats.OnRoute = d.onRoute
 	d.eng.Tracker = d.stats
+	d.geneva = geneva.New(opt.Firewall, netfilter.GenevaPackets)
+	d.eng.Geneva = d.geneva
 	d.eng.LogOutput = opt.SingBoxLog
 	return d
 }
@@ -245,10 +250,13 @@ func (d *Daemon) Run(ctx context.Context) error {
 	if d.runCtx != nil || d.closed {
 		d.mu.Unlock()
 		const reason = "daemon cannot run more than once"
-		d.log.Error("axUI stopped with an error", "reason", reason)
+		d.log.Error("PoxUI stopped with an error", "reason", reason)
 		return errors.New(reason)
 	}
 	d.runCtx = ctx
+	worker, stop := context.WithCancel(ctx)
+	go d.geneva.Run(worker)
+	defer func() { stop(); d.geneva.Wait() }()
 	d.ndms.observe(snapshot, reason)
 	defer d.shutdown()
 	activated, err := func() (<-chan struct{}, error) {
@@ -261,8 +269,8 @@ func (d *Daemon) Run(ctx context.Context) error {
 	}()
 	if err != nil {
 		reason := configFailureReason(err)
-		d.log.Error("axUI stopped with an error", "reason", reason)
-		d.audit("system", "Start axUI", "core", "error", reason)
+		d.log.Error("PoxUI stopped with an error", "reason", reason)
+		d.audit("system", "Start PoxUI", "core", "error", reason)
 		return err
 	}
 	go d.stats.Run(ctx)
@@ -287,8 +295,8 @@ func (d *Daemon) Run(ctx context.Context) error {
 		go d.runDeviceNames(ctx)
 	}
 	<-watchDone
-	d.log.Info("stopping axUI")
-	d.audit("system", "Stop axUI", "core", "info", "interception rules removed, network uses direct routing")
+	d.log.Info("stopping PoxUI")
+	d.audit("system", "Stop PoxUI", "core", "info", "interception rules removed, network uses direct routing")
 	return nil
 }
 
@@ -442,19 +450,20 @@ func (d *Daemon) startLocked(ctx context.Context, activate func(context.Context,
 		if d.scopeMayExist {
 			d.startupScopeCleanupPending = true
 			d.log.Warn("management-only startup waiting for residual OpenWrt scope firewall cleanup", "reason", reason)
-			d.audit("system", "Start axUI with pending firewall cleanup", "core", "warn", reason)
+			d.audit("system", "Start PoxUI with pending firewall cleanup", "core", "warn", reason)
 			// Retry promptly, then let periodic checks continue if nft is still unavailable.
 			d.notifyFirewallChange("startup_cleanup")
 		} else {
-			d.log.Warn("axUI started without interception", "startup_elapsed_ms", time.Since(started).Milliseconds(), "reason", reason)
+			d.log.Warn("PoxUI started without interception", "startup_elapsed_ms", time.Since(started).Milliseconds(), "reason", reason)
 			d.reportManagementOnlyLocked(reason)
 		}
 		return d.startupBlocked, nil
 	}
 	d.live.Store(cfg)
 	d.dnsAdmission.Resume()
-	d.log.Info("axUI started", "mode", cfg.Intercept.Mode, "sources", d.plan.SourceCount(), "dns", d.dns.Addr(), "startup_elapsed_ms", time.Since(started).Milliseconds())
-	d.audit("system", "Start axUI", "core", "ok",
+	d.enableGeneva()
+	d.log.Info("PoxUI started", "mode", cfg.Intercept.Mode, "sources", d.plan.SourceCount(), "dns", d.dns.Addr(), "startup_elapsed_ms", time.Since(started).Milliseconds())
+	d.audit("system", "Start PoxUI", "core", "ok",
 		fmt.Sprintf("interception %s, sources %d, DNS %s", cfg.Intercept.Mode, d.plan.SourceCount(), d.dns.Addr()))
 	if ctx.Err() == nil && d.opt.OnStartupActive != nil {
 		d.opt.OnStartupActive()

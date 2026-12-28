@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	latestReleaseURL = "https://api.github.com/repos/n0namenull/axui/releases/latest"
-	releaseTagURL    = "https://api.github.com/repos/n0namenull/axui/releases/tags/"
+	latestReleaseURL = "https://api.github.com/repos/n0namenull/poxui/releases/latest"
+	releaseTagURL    = "https://api.github.com/repos/n0namenull/poxui/releases/tags/"
 )
 
 var stable = regexp.MustCompile(`^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
@@ -41,15 +41,15 @@ func releaseReady(tag string, names []string, arch, platform string) bool {
 	if !stable.MatchString(tag) {
 		return false
 	}
-	binary := "axui-micro-linux-" + arch
+	binary := "poxui-micro-linux-" + arch
 	if !slices.Contains(names, binary) || !slices.Contains(names, "SHA256SUMS") {
 		return false
 	}
 	switch platform {
 	case "", "entware":
-		return slices.Contains(names, "S99axui") && slices.Contains(names, "install.sh")
+		return slices.Contains(names, "S99poxui") && slices.Contains(names, "install.sh")
 	case "openwrt":
-		return slices.Contains(names, "axui.openwrt")
+		return slices.Contains(names, "poxui.openwrt")
 	default:
 		return false
 	}

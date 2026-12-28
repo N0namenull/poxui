@@ -13,10 +13,10 @@ class PayloadTest(unittest.TestCase):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)
         self.payload = Path(work.name)
-        self.service = self.payload / 'axui.openwrt'
+        self.service = self.payload / 'poxui.openwrt'
         self.service.write_bytes(b'#!/bin/sh\n')
-        (self.payload / 'S99axui').write_bytes(b'#!/opt/bin/sh\n')
-        self.binary = self.payload / 'axui-micro-linux-mipsle'
+        (self.payload / 'S99poxui').write_bytes(b'#!/opt/bin/sh\n')
+        self.binary = self.payload / 'poxui-micro-linux-mipsle'
 
     def seal(self, byte_order):
         order = 1 if byte_order == 'little' else 2
@@ -35,5 +35,5 @@ class PayloadTest(unittest.TestCase):
         self.seal('little')
         verify_inputs(self.payload, {'mipsle'})
         self.service.write_bytes(b'changed')
-        with self.assertRaisesRegex(ValueError, 'checksum mismatch: axui.openwrt'):
+        with self.assertRaisesRegex(ValueError, 'checksum mismatch: poxui.openwrt'):
             verify_inputs(self.payload, {'mipsle'})

@@ -13,21 +13,21 @@ class AutoloadGuardTest(BootstrapFixture):
         self.events = self.prefix / 'events'
         firewall = '''
 case "${0##*/}" in iptables) family=4 ;; ip6tables) family=6 ;; esac
-blocked="$AXUI_PREFIX/forwarding-blocked-$family"
+blocked="$POXUI_PREFIX/forwarding-blocked-$family"
 case "$*" in
     *'-t nat -S') exit 0 ;;
-    *'-t nat -C PREROUTING -j AXUI_DNS'|*'-t nat -C PREROUTING -j AXUI_TCP')
-        test -f "$AXUI_PREFIX/running" ;;
+    *'-t nat -C PREROUTING -j POXUI_DNS'|*'-t nat -C PREROUTING -j POXUI_TCP')
+        test -f "$POXUI_PREFIX/running" ;;
     *'-t mangle -S') exit 0 ;;
     *'-C FORWARD '*'-j DROP')
-        echo discover >> "$AXUI_PREFIX/events"
+        echo discover >> "$POXUI_PREFIX/events"
         test -f "$blocked" ;;
     *'-I FORWARD '*'-j DROP')
-        echo insert >> "$AXUI_PREFIX/events"
-        [ ! -f "$AXUI_PREFIX/firewall-failure-$family" ] || exit 1
+        echo insert >> "$POXUI_PREFIX/events"
+        [ ! -f "$POXUI_PREFIX/firewall-failure-$family" ] || exit 1
         touch "$blocked" ;;
     *'-D FORWARD '*'-j DROP')
-        echo release >> "$AXUI_PREFIX/events"
+        echo release >> "$POXUI_PREFIX/events"
         rm -f "$blocked" ;;
     *) exit 2 ;;
 esac
@@ -50,7 +50,7 @@ esac
         self.assertTrue(script.startswith(shebang))
         handler = (
             'if [ "$1" = -autoload-update-guard ]; then\n'
-            f"    printf '%s|%s|%s\\n' '{label}' \"$0\" \"$*\" >> \"$AXUI_PREFIX/events\"\n"
+            f"    printf '%s|%s|%s\\n' '{label}' \"$0\" \"$*\" >> \"$POXUI_PREFIX/events\"\n"
             + ('    echo "flag provided but not defined: -autoload-update-guard" >&2\n'
                if unsupported else '')
             + f'    exit {status}\n'
@@ -82,9 +82,9 @@ esac
             arguments,
             f'-autoload-update-guard -config {self.config} '
             f'-iptables {self.prefix}/sbin/iptables')
-        self.assertTrue(path.endswith('/payload/bin/axui'), path)
+        self.assertTrue(path.endswith('/payload/bin/poxui'), path)
         work_dir = (self.prefix / 'tmp').resolve()
-        self.assertTrue(path.startswith(f'{work_dir}/axui-release.'), path)
+        self.assertTrue(path.startswith(f'{work_dir}/poxui-release.'), path)
         self.assertNotEqual(path, str(self.binary))
         self.assertFalse(any(line.startswith('old|') for line in lines), lines)
         first_rule = min(index for index, line in enumerate(lines)
@@ -134,7 +134,7 @@ esac
         fallback = next(i for i, line in enumerate(lines) if line.startswith('old|'))
         self.assertLess(rejected, fallback)
         self.assertLess(fallback, lines.index('discover'))
-        self.assertIn('/previous/bin/axui|', lines[fallback])
+        self.assertIn('/previous/bin/poxui|', lines[fallback])
 
     def test_rejected_option_warns_and_keeps_best_effort_guard_policy(self) -> None:
         self.marker.touch()

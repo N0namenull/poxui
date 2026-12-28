@@ -1,6 +1,7 @@
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { api } from './api'
 import { ApiError } from './apiError'
+import { GENEVA_TARGETS } from './groups'
 import { dnsUpstreamsIncomplete } from './dnsSettings'
 import { t } from './i18n'
 import type { Config, Device, Status } from './types'
@@ -323,6 +324,11 @@ export function targetLabel(id: string | undefined): string {
   if (!id) return '—'
   if (id === 'direct') return t('target.direct')
   if (id === 'block') return t('target.block')
+  if (state.config?.geneva) {
+    if (id === 'geneva') return t('target.geneva')
+    if (id === 'vpn-only') return t('target.vpnOnly')
+    if (id === 'direct-only') return t('target.directOnly')
+  }
   const c = state.config?.connections?.find((x) => x.id === id)
   return c ? c.name || c.id : id
 }
@@ -343,3 +349,21 @@ export function selectableTargets(current?: string | null, allowBlock = true) {
   if (allowBlock) options.push({ label: t('target.block'), value: 'block' })
   return options
 }
+
+// Never reinterpret a legacy connection as a policy target.
+export function genevaConflict() {
+  return state.config?.connections?.some(c => c.id === 'poxui-discover' || GENEVA_TARGETS.some(id => id === c.id)) ?? false
+}
+
+export function groupTargetOptions(current?: string | null) {
+  const options = selectableTargets(current)
+  if (!genevaConflict()) {
+    options.unshift(
+      { label: t('target.geneva'), value: 'geneva' },
+      { label: t('target.vpnOnly'), value: 'vpn-only' },
+      { label: t('target.directOnly'), value: 'direct-only' },
+    )
+  }
+  return options
+}
+

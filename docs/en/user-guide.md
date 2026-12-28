@@ -1,10 +1,10 @@
 # User guide
 
-AxUI Micro keeps five working sections: Overview, Connection, Rules, Clients and Settings. Changes share one draft until **Apply**.
+PoxUI Micro keeps five working sections: Overview, Connection, Rules, Clients and Settings. Changes share one draft until **Apply**.
 
 ## Access the panel { #access-the-panel }
 
-Open the URL printed by the installer or `axui --url`. Read the token with `axui --key`; these commands accept `--config` for a non-default configuration. Keep the token private.
+Open the URL printed by the installer or `poxui --url`. Read the token with `poxui --key`; these commands accept `--config` for a non-default configuration. Keep the token private.
 
 ### Panel HTTPS { #panel-https }
 

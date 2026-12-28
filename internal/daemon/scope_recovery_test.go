@@ -11,10 +11,10 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/n0namenull/axui/internal/compile"
-	"github.com/n0namenull/axui/internal/dnsfront"
-	"github.com/n0namenull/axui/internal/model"
-	"github.com/n0namenull/axui/internal/netfilter"
+	"github.com/n0namenull/poxui/internal/compile"
+	"github.com/n0namenull/poxui/internal/dnsfront"
+	"github.com/n0namenull/poxui/internal/model"
+	"github.com/n0namenull/poxui/internal/netfilter"
 )
 
 type scopeRecoveryRunner struct {
@@ -30,7 +30,7 @@ func (r *scopeRecoveryRunner) Run(ctx context.Context, input, name string, args 
 	if name == "nft" {
 		if input != "" {
 			r.nft = input
-			if strings.Contains(input, "table ip axui_scope {") {
+			if strings.Contains(input, "table ip poxui_scope {") {
 				r.scopePresent = true
 			} else {
 				r.removeAttempts++
@@ -156,7 +156,7 @@ func TestScopeTopologyDNSAddressLossGuardsWithoutRemovingOrdinaryRules(t *testin
 		t.Fatalf("scope was not fenced after losing its DNS address:\n%s", runner.nft)
 	}
 	if d.eng.Generation() != core || d.dns != ordinaryDNS || runner.detaches != 0 ||
-		!strings.Contains(runner.restoreInput, "-A AXUI_TCP -i br-work -s 192.168.7.0/24 -p tcp -j REDIRECT") {
+		!strings.Contains(runner.restoreInput, "-A POXUI_TCP -i br-work -s 192.168.7.0/24 -p tcp -j REDIRECT") {
 		t.Fatalf("ordinary interception was disrupted by losing only the DNS address:\n%s", runner.restoreInput)
 	}
 }

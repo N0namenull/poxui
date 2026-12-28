@@ -16,7 +16,7 @@ def _workspace(keys):
         work = Path(tmp)
         trust = work / 'etc/apk/keys'
         trust.mkdir(parents=True)
-        shutil.copyfile(keys / 'axui.pem', trust / 'axui.pem')
+        shutil.copyfile(keys / 'poxui.pem', trust / 'poxui.pem')
         yield work
 
 
@@ -41,18 +41,18 @@ def _scripts(work, hooks):
 
 def build(dest, root, hooks, version, arch, depends, keys) -> Path:
     """Sign the staged tree, then authenticate and compare its extracted files."""
-    package = dest / f'axui-{version}-r1.apk'
+    package = dest / f'poxui-{version}-r1.apk'
     with _workspace(keys) as work:
         # Static apk cannot use LD_PRELOAD fakeroot. It resolves staged numeric
         # IDs through --root, so map the unprivileged builder to root:root there.
         owner = root.stat()
         (work / 'etc/passwd').write_text(f'root:x:{owner.st_uid}:{owner.st_gid}::/:/bin/sh\n', encoding='ascii')
         (work / 'etc/group').write_text(f'root:x:{owner.st_gid}:\n', encoding='ascii')
-        _apk(work, 'mkpkg', '--sign-key', keys / 'axui.key', '--compression', 'deflate',
-             '--info', 'name:axui', '--info', f'version:{version}-r1', '--info', f'arch:{arch}',
-             '--info', 'description:AxUI Micro selective routing with a local web panel',
-             '--info', 'license:GPL-3.0-only', '--info', 'origin:axui',
-             '--info', 'url:https://github.com/N0namenull/axui',
+        _apk(work, 'mkpkg', '--sign-key', keys / 'poxui.key', '--compression', 'deflate',
+             '--info', 'name:poxui', '--info', f'version:{version}-r1', '--info', f'arch:{arch}',
+             '--info', 'description:PoxUI Micro selective routing with a local web panel',
+             '--info', 'license:GPL-3.0-only', '--info', 'origin:poxui',
+             '--info', 'url:https://github.com/N0namenull/poxui',
              '--info', f'depends:{" ".join(depends)}', *_scripts(work, hooks),
              '--no-xattrs', '--files', root, '--output', package)
         extracted = work / 'extracted'
@@ -74,6 +74,6 @@ def index(dest, keys):
     output = dest / 'packages.adb'
     with _workspace(keys) as work:
         _apk(work, 'verify', *packages)
-        _apk(work, 'mkndx', '--sign-key', keys / 'axui.key', '--compression', 'deflate',
+        _apk(work, 'mkndx', '--sign-key', keys / 'poxui.key', '--compression', 'deflate',
              '--output', output, *packages)
         _apk(work, 'verify', output)

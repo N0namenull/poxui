@@ -7,13 +7,13 @@ current=$3
 manager=opkg
 prefix=/usr
 etc=/etc
-controller=/etc/init.d/axui
+controller=/etc/init.d/poxui
 [ -d /deps ] && [ -d /current ] && [ -d /previous ] || exit 2
 [ "$(cat /sys/fs/cgroup/memory.max)" = 134217728 ]
 [ "$(cat /sys/fs/cgroup/memory.swap.max)" = 0 ]
 mkdir -p /var/lock /var/run /tampered
 
-fail() { echo "AxUI $mode: $*" >&2; exit 1; }
+fail() { echo "PoxUI $mode: $*" >&2; exit 1; }
 absent() {
     for path do
         if [ -e "$path" ] || [ -L "$path" ]; then fail "unexpected $path"; fi
@@ -24,7 +24,7 @@ case $mode in
     entware)
         prefix=/opt
         etc=/opt/etc
-        controller=/opt/etc/init.d/S99axui
+        controller=/opt/etc/init.d/S99poxui
         export PATH=/opt/bin:/opt/sbin:$PATH
         mkdir -p /opt/etc/init.d /opt/lib/opkg /opt/tmp /opt/var/lock
         tar -xzOf /deps/opkg_*.ipk ./data.tar.gz | tar -xzC /
@@ -50,9 +50,9 @@ while [ "$#" -gt 0 ]; do
     esac
     shift
 done
-base=https://n0namenull.github.io/axui-packages
+base=https://n0namenull.github.io/poxui-packages
 case "$url" in
-    "$base/keys/axui.pem") cp /keys/axui.pem "$dest" ;;
+    "$base/keys/poxui.pem") cp /keys/poxui.pem "$dest" ;;
     "$base/entware/x64-k3.2/"*) cp "$TEST_FEED/${url##*/}" "$dest" ;;
     "$base/previous/entware/x64-k3.2/"*) cp "/previous/${url##*/}" "$dest" ;;
     *) exit 22 ;;
@@ -67,28 +67,28 @@ src/gz kmods file:///deps/kmods
 EOF
         opkg update
         opkg install iptables-nft
-        opkg-key add /keys/axui.pub
+        opkg-key add /keys/poxui.pub
         ;;
     apk)
         manager=apk
         printf '%s\n' /deps/core/packages.adb /deps/kmods/packages.adb >/etc/apk/repositories.d/distfeeds.list
         apk add iptables-nft
-        cp /keys/axui.pem /etc/apk/keys/
+        cp /keys/poxui.pem /etc/apk/keys/
         ;;
     *) fail "unknown platform" ;;
 esac
 
-binary=$prefix/bin/axui
-share=$prefix/share/axui
+binary=$prefix/bin/poxui
+share=$prefix/share/poxui
 owner=$share/package-owner
-config=$etc/axui/config.yaml
-token=$etc/axui/token
+config=$etc/poxui/config.yaml
+token=$etc/poxui/token
 geo=$config.geo/geosite.dat
 
 # Entware opkg does not authenticate feeds. Hand it only the local file matching
 # the OpenSSL-authenticated index. Also bind opkg's explicit rollback to its hash.
 verify_entware() {
-    openssl dgst -sha256 -verify /keys/axui.pem -signature "$1/Packages.pem.sig" "$1/Packages"
+    openssl dgst -sha256 -verify /keys/poxui.pem -signature "$1/Packages.pem.sig" "$1/Packages"
 }
 check_ipk() {
     set -- "$1/Packages" "$1"/*.ipk
@@ -104,10 +104,10 @@ select_feed() {
     case $mode in
         entware) verify_entware "$feed"; check_ipk "$feed" ;;
         opkg)
-            echo "src/gz axui file://$feed" >/etc/opkg/customfeeds.conf
+            echo "src/gz poxui file://$feed" >/etc/opkg/customfeeds.conf
             opkg update
             # opkg update can exit zero even when it discarded a bad signature.
-            [ -s /var/opkg-lists/axui ]
+            [ -s /var/opkg-lists/poxui ]
             ;;
         apk)
             echo "$feed/packages.adb" >/etc/apk/repositories.d/customfeeds.list
@@ -115,35 +115,35 @@ select_feed() {
             ;;
     esac
 }
-install_axui() {
+install_poxui() {
     case $mode in
         entware)
             tag=$current
             if [ "$feed" = /previous ]; then tag=$previous; fi
             TEST_FEED=$feed /bin/sh /deps/client.sh "v$tag"
             ;;
-        opkg) opkg install axui ;;
-        apk) apk add axui ;;
+        opkg) opkg install poxui ;;
+        apk) apk add poxui ;;
     esac
 }
-remove_axui() {
-    if [ "$manager" = apk ]; then apk del axui; else opkg remove axui; fi
+remove_poxui() {
+    if [ "$manager" = apk ]; then apk del poxui; else opkg remove poxui; fi
 }
 not_installed() {
     if [ "$manager" = apk ]; then
-        if apk info -e axui; then fail 'APK still installed'; fi
-        absent /usr/lib/axui/axui /usr/lib/axui/init.d/axui /usr/lib/axui/package-owner
-    elif opkg status axui | grep -q '^Status: .* installed$'; then
+        if apk info -e poxui; then fail 'APK still installed'; fi
+        absent /usr/lib/poxui/poxui /usr/lib/poxui/init.d/poxui /usr/lib/poxui/package-owner
+    elif opkg status poxui | grep -q '^Status: .* installed$'; then
         fail 'IPK still installed'
     fi
     absent "$owner"
 }
 installed() {
     if [ "$manager" = apk ]; then
-        apk info -e "axui=$1-r1"
+        apk info -e "poxui=$1-r1"
         [ -L "$binary" ] && [ -L "$controller" ] && [ -L "$owner" ] || fail 'missing activation links'
     else
-        opkg status axui >/tmp/status
+        opkg status poxui >/tmp/status
         grep -Fxq "Version: $1-1" /tmp/status
         grep -q '^Status: .* installed$' /tmp/status
     fi
@@ -154,9 +154,9 @@ installed() {
         [ ! -x "$controller" ] || fail 'rc.unslung autostart unexpectedly enabled'
     else
         [ -x "$controller" ]
-        absent /etc/rc.d/*axui
+        absent /etc/rc.d/*poxui
     fi
-    if pidof axui; then fail 'unexpected running daemon'; fi
+    if pidof poxui; then fail 'unexpected running daemon'; fi
     "$binary" -dry-run -config "$config" >/dev/null
 }
 retained() {
@@ -169,7 +169,7 @@ if [ "$manager" = apk ]; then
     cp /deps/packages.adb /tampered/
     echo /tampered/packages.adb >/etc/apk/repositories.d/customfeeds.list
     if apk verify /tampered/packages.adb; then fail 'accepted foreign signature'; fi
-    if apk add axui; then fail 'installed from foreign index'; fi
+    if apk add poxui; then fail 'installed from foreign index'; fi
 else
     sed 's/^Version: .*/Version: 999.0.0-1/' /current/Packages >/tampered/Packages
     if [ "$mode" = entware ]; then
@@ -184,10 +184,10 @@ else
         ln -s /current/*.ipk /tampered/
         cp /current/Packages.sig /tampered/
         gzip -c /tampered/Packages >/tampered/Packages.gz
-        echo 'src/gz axui file:///tampered' >/etc/opkg/customfeeds.conf
+        echo 'src/gz poxui file:///tampered' >/etc/opkg/customfeeds.conf
         opkg update || :
-        absent /var/opkg-lists/axui
-        if opkg install axui; then fail 'installed from forged index'; fi
+        absent /var/opkg-lists/poxui
+        if opkg install poxui; then fail 'installed from forged index'; fi
     fi
 fi
 not_installed
@@ -195,7 +195,7 @@ absent "$config" "$binary" "$controller"
 
 echo "Fresh install $previous"
 select_feed /previous
-install_axui
+install_poxui
 installed "$previous"
 original=$(sha256sum "$binary" "$controller")
 printf '\n# retained user configuration\n' >>"$config"
@@ -208,9 +208,9 @@ saved=$(sha256sum "$config" "$token" "$geo")
 echo "Upgrade to $current"
 select_feed /current
 case $mode in
-    entware) install_axui ;;
-    opkg) opkg upgrade axui ;;
-    apk) apk add --upgrade axui ;;
+    entware) install_poxui ;;
+    opkg) opkg upgrade poxui ;;
+    apk) apk add --upgrade poxui ;;
 esac
 installed "$current"
 retained
@@ -218,7 +218,7 @@ retained
 echo "Roll back to $previous"
 select_feed /previous
 if [ "$manager" = apk ]; then
-    apk add "axui=$previous-r1"
+    apk add "poxui=$previous-r1"
 elif [ "$mode" = entware ]; then
     TEST_FEED=/current /bin/sh /deps/client.sh --rollback "v$previous"
 else
@@ -234,9 +234,9 @@ retained
 cp "$binary" /tmp/standalone-binary
 cp "$controller" /tmp/standalone-controller
 echo 'Remove without purging user data'
-remove_axui
+remove_poxui
 not_installed
-absent "$binary" "$controller" /etc/rc.d/*axui
+absent "$binary" "$controller" /etc/rc.d/*poxui
 retained
 
 echo 'Reject takeover of the bootstrap installation'
@@ -258,11 +258,11 @@ select_feed /current
 if [ "$mode" = entware ]; then
     if opkg install /current/*.ipk; then fail 'opkg accepted owner conflict'; fi
 fi
-if install_axui; then
+if install_poxui; then
     [ "$manager" = apk ] || fail 'opkg accepted owner conflict'
 fi
 check_standalone
 # apk may unpack and register the private payload despite a failed pre-install.
-if [ "$manager" = apk ] && apk info -e axui; then remove_axui; fi
+if [ "$manager" = apk ] && apk info -e poxui; then remove_poxui; fi
 not_installed
 check_standalone

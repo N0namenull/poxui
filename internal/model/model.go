@@ -1,4 +1,4 @@
-// Package model defines the canonical axUI configuration. internal/compile
+// Package model defines the canonical PoxUI configuration. internal/compile
 // derives sing-box configuration and firewall rules from this model.
 package model
 
@@ -19,14 +19,18 @@ import (
 	N "github.com/sagernet/sing/common/network"
 	"gopkg.in/yaml.v3"
 
-	"github.com/n0namenull/axui/internal/awg"
-	"github.com/n0namenull/axui/internal/links"
+	"github.com/n0namenull/poxui/internal/awg"
+	"github.com/n0namenull/poxui/internal/links"
 )
 
 // Built-in route targets may be used instead of a connection ID.
 const (
-	TargetDirect = "direct"
-	TargetBlock  = "block"
+	TargetDirect     = "direct"
+	TargetBlock      = "block"
+	TargetGeneva     = "geneva"
+	TargetVPNOnly    = "vpn-only"
+	TargetDirectOnly = "direct-only"
+	DiscoverTag      = "poxui-discover"
 )
 
 // Mode controls whether a source uses split routing, a full tunnel, or bypass.
@@ -36,7 +40,7 @@ const (
 	ModeInherit Mode = ""      // client inherits its network mode
 	ModeSplit   Mode = "split" // only matching groups use tunnels
 	ModeFull    Mode = "full"  // all traffic uses the selected connection
-	ModeOff     Mode = "off"   // kernel routing bypasses axUI
+	ModeOff     Mode = "off"   // kernel routing bypasses PoxUI
 )
 
 // InterceptMode selects kernel interception mechanisms for TCP and UDP.
@@ -53,6 +57,7 @@ const (
 type Config struct {
 	SchemaVersion int            `yaml:"schema_version" json:"schema_version"`
 	System        System         `yaml:"system,omitempty" json:"system,omitempty"`
+	Geneva        *Geneva        `yaml:"geneva,omitempty" json:"geneva,omitempty"`
 	Filters       Filters        `yaml:"filters,omitempty" json:"filters"`
 	API           API            `yaml:"api" json:"api"`
 	LAN           LAN            `yaml:"lan" json:"lan"`
@@ -536,7 +541,7 @@ func (c *Config) Defaults() {
 		c.API.Listen = "0.0.0.0:8086"
 	}
 	if c.API.TokenFile == "" {
-		c.API.TokenFile = "/opt/etc/axui/token"
+		c.API.TokenFile = "/opt/etc/poxui/token"
 	}
 	if c.LAN.Interface == "" {
 		c.LAN.Interface = "br0"
@@ -641,6 +646,7 @@ func (c *Config) Validate() error {
 	add := func(format string, a ...any) { errs = append(errs, fmt.Sprintf(format, a...)) }
 	errs = append(errs, c.normalizeConnections()...)
 	c.validateFeatures(add)
+	c.Geneva.validate(add)
 	c.GeoIP.validate(add)
 	if _, err := c.GeoIPDownloadConnection(); err != nil {
 		add("%v", err)
@@ -695,6 +701,8 @@ func (c *Config) Validate() error {
 		switch {
 		case cn.ID == "":
 			add("connections[%d]: empty id", i)
+		case c.Geneva != nil && (GenevaTarget(cn.ID) || cn.ID == DiscoverTag):
+			add("connections[%d]: rename reserved Geneva id %q", i, cn.ID)
 		case cn.ID == TargetDirect || cn.ID == TargetBlock:
 			add("connections[%d]: id %q is reserved", i, cn.ID)
 		case conns[cn.ID] != nil:
@@ -790,7 +798,12 @@ func (c *Config) Validate() error {
 
 	for i, g := range c.Groups {
 		where := fmt.Sprintf("groups[%d] %q", i, g.Name)
-		target(where, g.Target, false)
+		special := c.Geneva != nil && GenevaTarget(g.Target)
+		if !special {
+			target(where, g.Target, false)
+		} else if g.IsGeo() || len(g.GeoSiteTags)+len(g.UDPPorts)+len(g.NativeRuleSets) != 0 {
+			add("%s: %s supports domain entries only", where, g.Target)
+		}
 		for j, id := range g.NDMSProfiles {
 			if !profiles[id] {
 				add("%s ndms_profiles[%d]: unknown policy ID", where, j)
@@ -839,8 +852,10 @@ func (c *Config) Validate() error {
 			}
 		}
 		for j, e := range g.Entries {
-			if _, err := ParseEntry(e); err != nil {
+			if entry, err := ParseEntry(e); err != nil {
 				add("%s entries[%d]: %v", where, j, err)
+			} else if special && entry.Kind != EntryDomain {
+				add("%s entries[%d]: %s requires a domain", where, j, g.Target)
 			}
 		}
 	}

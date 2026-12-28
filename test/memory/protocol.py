@@ -552,12 +552,13 @@ class ProtocolFixture(scenario.Fixture):
         return config, server_configuration(self.protocol)
 
 
-def run(args, result, fixture_type=ProtocolFixture, check_sample=None, verify_routing=None, observe_phase=None):
+def run(args, result, fixture_type=ProtocolFixture, check_sample=None, verify_routing=None,
+        observe_phase=None, after_ready=None):
     """Keep the load and Apply sequence identical for comparison and certification."""
     output = Path(args.output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     cleanup = scenario.Cleanup()
-    directory = Path("/tmp") / ("axui-protocol-" + uuid.uuid4().hex)
+    directory = Path("/tmp") / ("poxui-protocol-" + uuid.uuid4().hex)
     # The router reads configuration through a shared mount, not the controller's /tmp.
     handshake = Path(args.handshake).resolve()
     state = {"cleanup": cleanup, "directory": directory, "handshake": handshake}
@@ -603,6 +604,10 @@ def run(args, result, fixture_type=ProtocolFixture, check_sample=None, verify_ro
         phase("idle", IDLE_SECONDS, lambda: fixture.stats())
         traffic = launch_traffic(fixture)
         wait_ready(fixture, traffic)
+        # Optional hook: extra work between readiness and the measured load,
+        # used by gates that need a live slot under the load (Geneva).
+        if after_ready is not None:
+            after_ready(fixture, result)
         before = read_state(traffic[1])
         started = time.monotonic()
         phase("loaded", LOAD_SECONDS,

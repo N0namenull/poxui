@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/model"
 )
 
 func TestActivationFallbackRouting(t *testing.T) {

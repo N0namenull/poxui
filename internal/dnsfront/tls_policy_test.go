@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/n0namenull/axui/internal/model"
+	"github.com/n0namenull/poxui/internal/model"
 	"github.com/miekg/dns"
 )
 

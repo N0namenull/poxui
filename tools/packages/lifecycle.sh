@@ -1,29 +1,29 @@
 # Embedded in each package hook. Never source state as shell code.
 set -eu
 umask 077
-fail() { echo "AxUI: $*" >&2; exit 1; }
+fail() { echo "PoxUI: $*" >&2; exit 1; }
 case "${IPKG_INSTROOT:-}" in ''|/) ;; *) fail 'offline root installation is unsupported' ;; esac
 if [ "$platform" = entware ]; then
     prefix=/opt
-    bin=/opt/bin/axui
-    init=/opt/etc/init.d/S99axui
-    share=/opt/share/axui
+    bin=/opt/bin/poxui
+    init=/opt/etc/init.d/S99poxui
+    share=/opt/share/poxui
 else
     prefix=
-    bin=/usr/bin/axui
-    init=/etc/init.d/axui
-    share=/usr/share/axui
+    bin=/usr/bin/poxui
+    init=/etc/init.d/poxui
+    share=/usr/share/poxui
 fi
 owner=$share/package-owner
-config=$prefix/etc/axui/config.yaml
-private=/usr/lib/axui
-lock=$prefix/var/lock/axui-install.lock
+config=$prefix/etc/poxui/config.yaml
+private=/usr/lib/poxui
+lock=$prefix/var/lock/poxui-install.lock
 exists() { [ -e "$1" ] || [ -L "$1" ]; }
 linked() { [ -L "$1" ] && [ "$(readlink "$1")" = "$2" ]; }
 owned() {
     [ -f "$owner" ] && [ "$(cat "$owner")" = "$manager" ] || return 1
     if [ "$manager" = apk ]; then
-        linked "$owner" "$private/package-owner" && linked "$bin" "$private/axui" && linked "$init" "$private/init.d/axui"
+        linked "$owner" "$private/package-owner" && linked "$bin" "$private/poxui" && linked "$init" "$private/init.d/poxui"
     else
         [ ! -L "$owner" ] && [ ! -L "$bin" ] && [ ! -L "$init" ]
     fi
@@ -63,7 +63,7 @@ case "$action" in
                 if exists "$path"; then fail 'remove the standalone installation first'; fi
             done
         fi
-        if pidof axui >/dev/null 2>&1; then fail 'another AxUI process is running'; fi
+        if pidof poxui >/dev/null 2>&1; then fail 'another PoxUI process is running'; fi
         printf '%s %s %s\n' "$manager" "$running" "$enabled" > "$lock/state"
         trap - EXIT
         ;;
@@ -80,8 +80,8 @@ case "$action" in
             done
             mkdir -p "$share" /usr/bin /etc/init.d
             ln -s "$private/package-owner" "$owner"
-            ln -s "$private/axui" "$bin"
-            ln -s "$private/init.d/axui" "$init"
+            ln -s "$private/poxui" "$bin"
+            ln -s "$private/init.d/poxui" "$init"
         fi
         owned || fail 'invalid package ownership'
         mkdir -p "${config%/*}"
@@ -91,7 +91,7 @@ case "$action" in
                 {
                     echo 'schema_version: 1'
                     if [ "$platform" = openwrt ]; then
-                        printf 'api:\n  token_file: /etc/axui/token\nlan:\n  interface: br-lan\n'
+                        printf 'api:\n  token_file: /etc/poxui/token\nlan:\n  interface: br-lan\n'
                     fi
                     printf 'geoip:\n  databases:\n    - {id: dbip, enabled: false}\n'
                 } > "$config"
@@ -113,7 +113,7 @@ case "$action" in
             fail 'foreign installation'
         fi
         if control status >/dev/null 2>&1; then control stop; fi
-        if pidof axui >/dev/null 2>&1; then fail 'service is still running'; fi
+        if pidof poxui >/dev/null 2>&1; then fail 'service is still running'; fi
         if [ "$platform" = openwrt ]; then control disable; fi
         if [ "$manager" = apk ]; then rm -f "$bin" "$init" "$owner"; fi
         ;;

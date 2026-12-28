@@ -1,4 +1,4 @@
-// Package engine manages sing-box inside the axui process.
+// Package engine manages sing-box inside the poxui process.
 package engine
 
 import (
@@ -74,6 +74,7 @@ type Generation struct{ state *inboundState }
 type Engine struct {
 	// Tracker receives every routed connection for UI statistics.
 	Tracker adapter.ConnectionTracker
+	Geneva  GenevaRouter
 	// LogOutput redirects sing-box logs from stderr to a file or /dev/fd/N.
 	LogOutput string
 
@@ -136,6 +137,9 @@ func (e *Engine) ApplyPrepared(callCtx context.Context, config []byte, prepare f
 	state := newInboundState(e.box != nil || hook != nil)
 	ctx, cancel := context.WithCancel(Context(context.Background()))
 	ctx = context.WithValue(ctx, inboundStateKey{}, state)
+	if e.Geneva != nil {
+		ctx = context.WithValue(ctx, genevaKey{}, e.Geneva)
+	}
 	opts, err := decodeOptions(ctx, config)
 	if err != nil {
 		cancel()

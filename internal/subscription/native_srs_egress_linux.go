@@ -6,7 +6,7 @@ import (
 	"net/netip"
 	"syscall"
 
-	"github.com/n0namenull/axui/internal/publicip"
+	"github.com/n0namenull/poxui/internal/publicip"
 )
 
 // bindNativeSRSEgress constrains the actual socket before connect. Policy

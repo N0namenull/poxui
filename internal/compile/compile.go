@@ -17,11 +17,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/n0namenull/axui/internal/devices"
-	"github.com/n0namenull/axui/internal/fakeip"
-	"github.com/n0namenull/axui/internal/microgeo"
-	"github.com/n0namenull/axui/internal/model"
-	"github.com/n0namenull/axui/internal/netfilter"
+	"github.com/n0namenull/poxui/internal/devices"
+	"github.com/n0namenull/poxui/internal/fakeip"
+	"github.com/n0namenull/poxui/internal/microgeo"
+	"github.com/n0namenull/poxui/internal/model"
+	"github.com/n0namenull/poxui/internal/netfilter"
 )
 
 const (
@@ -62,7 +62,7 @@ type Input struct {
 	NativeRuleSetDir string
 	// Geo contains the verified selections prepared from immutable Micro snapshots.
 	Geo *microgeo.Rules
-	// Micro selects the axui_micro build variant: exactly one standalone
+	// Micro selects the poxui_micro build variant: exactly one standalone
 	// VLESS TCP link may exist, and a disabled standalone profile compiles a
 	// block outbound under its own ID instead of a failover selector over a
 	// missing chain, so routing never leaks to direct.
@@ -73,7 +73,8 @@ type Input struct {
 type Output struct {
 	// SingBox depends on configuration, not current client addresses, so address
 	// changes do not require an engine restart.
-	SingBox []byte
+	SingBox       []byte
+	GenevaEnabled bool
 	// RuleSets maps filenames to local rule-set contents. sing-box watches these
 	// files for changes, including updates to client class addresses.
 	RuleSets map[string][]byte
@@ -266,6 +267,7 @@ func Compile(in Input) (Output, error) {
 	}
 	return Output{
 		SingBox:                 sb,
+		GenevaEnabled:           c.Geneva.Active(),
 		RuleSets:                sets,
 		Countries:               geo.countries,
 		Categories:              geo.categories,
@@ -615,7 +617,7 @@ func singBox(c *model.Config, ruleSetDir, nativeRuleSetDir string, networks []po
 		// Before sniffing, only an already recovered FakeIP destination has a
 		// domain on these IP-only inbounds. Keep it authoritative over outer SNI.
 		rules = []obj{
-			{"inbound": sniffIn, "domain_regex": ".+", "action": "resolve", "server": "axui-real", "strategy": "ipv4_only", "disable_cache": true},
+			{"inbound": sniffIn, "domain_regex": ".+", "action": "resolve", "server": "poxui-real", "strategy": "ipv4_only", "disable_cache": true},
 			{"type": "logical", "mode": "and", "rules": []obj{{"inbound": sniffIn}, {"domain_regex": ".+", "invert": true}}, "action": "sniff"},
 		}
 	}
@@ -628,10 +630,14 @@ func singBox(c *model.Config, ruleSetDir, nativeRuleSetDir string, networks []po
 		r["action"] = "reject"
 		rules = append(rules, r)
 	}
-	clientSets, clientRules := clientRouting(c.Groups, classes, ruleSetDir, groupSets, tags)
+	splitDefault := tagDirect
+	if c.Geneva.Active() {
+		splitDefault = model.DiscoverTag
+	}
+	clientSets, clientRules := clientRouting(c.Groups, classes, ruleSetDir, groupSets, tags, splitDefault)
 	ruleSets = append(clientSets, ruleSets...)
 	rules = append(rules, clientRules...)
-	rules = append(rules, sourceRules(networks, groupSets, tags)...)
+	rules = append(rules, sourceRules(networks, groupSets, tags, splitDefault)...)
 
 	route := obj{"rules": rules, "final": tagDirect}
 	if len(ruleSets) > 0 {
@@ -644,10 +650,10 @@ func singBox(c *model.Config, ruleSetDir, nativeRuleSetDir string, networks []po
 		"route":     route,
 	}
 	if len(fakeIPNames) != 0 {
-		cfg["dns"] = obj{"final": "axui-local", "servers": []obj{
-			{"type": "local", "tag": "axui-local"},
-			{"type": fakeip.ResolveTransport, "tag": "axui-real"},
-			{"type": fakeip.MappingTransport, "tag": "axui-mapping", "names": fakeIPNames},
+		cfg["dns"] = obj{"final": "poxui-local", "servers": []obj{
+			{"type": "local", "tag": "poxui-local"},
+			{"type": fakeip.ResolveTransport, "tag": "poxui-real"},
+			{"type": fakeip.MappingTransport, "tag": "poxui-mapping", "names": fakeIPNames},
 		}}
 	}
 	if len(conns.endpoints) > 0 {
@@ -686,6 +692,24 @@ func connectionOutbounds(c *model.Config, conns connOut, chains []FailoverChain,
 		if !blockAdded {
 			out = append(out, blockOutbound())
 			blockAdded = true
+		}
+	}
+	if c.Geneva != nil {
+		fallback := c.GenevaFallback()
+		if fallback == model.TargetBlock {
+			addBlock()
+		}
+		if c.Geneva.Active() {
+			out = append(out, obj{"type": "poxui-geneva", "tag": model.DiscoverTag, "fallback": fallback, "discover": true})
+		groups:
+			for _, g := range ordinaryGroups(c) {
+				if g.Target == model.TargetGeneva {
+					for range g.ActiveEntries() {
+						out = append(out, obj{"type": "poxui-geneva", "tag": model.TargetGeneva, "fallback": fallback})
+						break groups
+					}
+				}
+			}
 		}
 	}
 	for _, fc := range chains {
@@ -901,12 +925,15 @@ func groupRuleSets(c *model.Config, dir, nativeDir string, snapshot *microgeo.Ru
 	sort.Strings(geo.countries)
 	sort.Strings(geo.categories)
 	routed = append(append(append(routed, dnsRouted...), nativeRouted...), countryRouted...)
+	if c.Geneva != nil {
+		routed = genevaOrder(c, routed)
+	}
 	return sets, append(block, countryBlock...), routed, geo
 }
 
 // sourceRules preserves policy order while merging adjacent policies with
 // identical routing behavior.
-func sourceRules(pols []policy, groups []groupSet, tags map[string]string) []obj {
+func sourceRules(pols []policy, groups []groupSet, tags map[string]string, splitDefault string) []obj {
 	outbound := func(target string) string { return outboundTag(target, tags) }
 	var rules []obj
 	for i := 0; i < len(pols); {
@@ -937,7 +964,7 @@ func sourceRules(pols []policy, groups []groupSet, tags map[string]string) []obj
 				}
 				rules = append(rules, obj{"source_ip_cidr": src, "rule_set": g.tags, "outbound": outbound(g.target)})
 			}
-			rules = append(rules, obj{"source_ip_cidr": src, "outbound": tagDirect})
+			rules = append(rules, obj{"source_ip_cidr": src, "outbound": splitDefault})
 		}
 		i = j
 	}
@@ -1006,7 +1033,7 @@ func clientClasses(c *model.Config) (classes []clientSourceClass, splitClasses m
 
 // clientRouting orders client class rules before network rules: disabled
 // clients, full-tunnel classes by connection, then split routing.
-func clientRouting(configuredGroups []model.Group, classes []clientSourceClass, dir string, groups []groupSet, tags map[string]string) (sets, rules []obj) {
+func clientRouting(configuredGroups []model.Group, classes []clientSourceClass, dir string, groups []groupSet, tags map[string]string, splitDefault string) (sets, rules []obj) {
 	outbound := func(target string) string { return outboundTag(target, tags) }
 	for _, spec := range classes {
 		class := spec.tag
@@ -1028,7 +1055,7 @@ func clientRouting(configuredGroups []model.Group, classes []clientSourceClass, 
 					"outbound": outbound(g.target),
 				})
 			}
-			rules = append(rules, obj{"rule_set": []string{class}, "outbound": tagDirect})
+			rules = append(rules, obj{"rule_set": []string{class}, "outbound": splitDefault})
 		}
 	}
 	return sets, rules

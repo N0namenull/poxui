@@ -1,4 +1,4 @@
-//go:build linux && axui_netns
+//go:build linux && poxui_netns
 
 package daemon
 
@@ -15,8 +15,8 @@ import (
 	"github.com/vishvananda/netlink"
 	"golang.org/x/sys/unix"
 
-	"github.com/n0namenull/axui/internal/model"
-	"github.com/n0namenull/axui/internal/netfilter"
+	"github.com/n0namenull/poxui/internal/model"
+	"github.com/n0namenull/poxui/internal/netfilter"
 )
 
 // Run only in the disposable namespace created by make integration.
