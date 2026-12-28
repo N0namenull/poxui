@@ -184,7 +184,7 @@ Releases that include `poxui.spdx.json` also ship an SPDX software bill of mater
 
 ## Native packages
 
-Starting with `v0.2.0`, signed packages are published after the [attested binary release](#verify-release-provenance). Check the [current feed version](https://n0namenull.github.io/poxui-packages/version.txt) before switching. Packages contain the release binary and service script, not a second build. The feed serves the current release and, after the second publication, one older snapshot under `previous/`.
+The PoxUI package feed is not yet available. Use the bootstrap for Entware or native OpenWrt. The instructions below are for a future signed feed. Before switching, check that the [feed version](https://n0namenull.github.io/poxui-packages/version.txt) matches the [attested binary release](#verify-release-provenance).
 
 ### Before switching installation methods
 

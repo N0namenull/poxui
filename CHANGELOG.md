@@ -1,5 +1,12 @@
 # Changelog
 
+## PoxUI 0.3.0
+
+- First independent PoxUI release based on AxUI 0.2.0. Use the PoxUI bootstrap for Entware or native OpenWrt. Do not run both services on the same router.
+- Enable optional Geneva for IPv4 HTTP/HTTPS in Split mode. Choose Geneva with VPN fallback, VPN only or direct only for domain groups. Direct probes expose the router's public IP.
+- Configure up to three concurrent searches with one or two workers each. Recheck live strategies and ranked history before searching the library or evolving a strategy.
+- Monitor jobs, pause searches and manage saved strategies in the English or Russian panel. Geneva requires NFQUEUE. A router with 256 MiB of RAM is recommended.
+
 ## AxUI 0.2.0
 
 - Install signed native packages on Entware, OpenWrt 24.10 (IPK) and OpenWrt 25.12 (APK). The Entware client checks the signature and requested version before passing a local IPK to opkg.

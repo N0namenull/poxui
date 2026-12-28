@@ -3,6 +3,10 @@ name: Release
 on:
   workflow_dispatch:
     inputs:
+      publish_packages:
+        description: Dispatch the signed package feed after binary publication (requires configured feed keys)
+        type: boolean
+        default: true
       tag:
         description: Existing release to resume or repair (empty creates a release from version.txt)
         required: false
@@ -376,7 +380,7 @@ jobs:
   packages:
     # Only a successfully promoted, same-commit release has new provenance.
     needs: [version, publish]
-    if: needs.version.outputs.recovery == 'false' && needs.version.outputs.revision == github.sha && !github.event.repository.private
+    if: inputs.publish_packages && needs.version.outputs.recovery == 'false' && needs.version.outputs.revision == github.sha && !github.event.repository.private
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
