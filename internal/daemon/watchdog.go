@@ -49,7 +49,9 @@ func (d *Daemon) watch(ctx context.Context) {
 		// Raw host IDs may change without changing the installed projection.
 		d.ndms.accepted = routing
 	}
-	if ndmsChanged || d.neighborUpdatePending || uniqueChanged || !maps.EqualFunc(n.Multiple, d.neighbors.Multiple, slices.Equal) {
+	if ndmsChanged || d.neighborUpdatePending || uniqueChanged ||
+		!maps.EqualFunc(n.Multiple, d.neighbors.Multiple, slices.Equal) ||
+		!maps.EqualFunc(n.Aliases, d.neighbors.Aliases, slices.Equal) {
 		previous := d.neighbors
 		d.neighbors = n
 		// Compile and publish separately: a rejected compile leaves the
@@ -132,6 +134,7 @@ func (d *Daemon) watch(ctx context.Context) {
 // topology-driven update. Rules built from the previous snapshot may still
 // intercept traffic that is no longer eligible.
 func (d *Daemon) discardUnsafePlanLocked(ctx context.Context) {
+	d.fenceGeneva()
 	d.planPending = true
 	if !d.planOn && !d.planDetachPending {
 		return

@@ -21,6 +21,8 @@ Overview shows interception and DNS state, connection/group/device counts, and l
 3. Optionally enter a display name, then add or replace the connection.
 4. Use the switch to disable/enable it in the draft. Replacing the link retains its ID so group, client and DNS references remain valid.
 
+VLESS TCP links with REALITY may include `spx`. The engine ignores the SpiderX path and does not emulate Xray's path behavior.
+
 Do not share real links: they contain credentials and server details. There is one connection only; subscriptions, failover and WireGuard imports are not supported.
 
 ## 3. Create manual rules
@@ -45,7 +47,11 @@ Open **Clients**:
 
 A client override is identified by MAC address and takes precedence over its network policy. Keep at least one known management client able to reach the panel while testing.
 
+On a single LAN, a MAC-only **Off** override covers additional IPv4 addresses learned for the same device, except conflicting or reserved addresses. Apply checks the ARP table before adding such an override. If the table cannot be read, retry after discovery recovers or assign a fixed address.
+
 ## 5. Configure DNS and interception
+
+In **Settings → DNS**, add up to 64 local IPv4 records. Enter `printer.home.test` or `*.home.test` and a unicast address such as `192.0.2.10`, then **Apply**. Editing these records requires the panel token even on trusted networks. Exact names win, then the longest matching wildcard. A wildcard covers all descendants, not the suffix itself. Names must be unique after case and IDNA normalization. Local records are excluded from Geneva diagnostics.
 
 Under **Settings**, configure:
 

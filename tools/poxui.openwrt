@@ -118,7 +118,7 @@ start_service() {
         -rule-sets "$poxui_root/var/lib/poxui/rule-sets" \
         -iptables "$poxui_root/usr/sbin/iptables" \
         -iptables-restore "$poxui_root/usr/sbin/iptables-restore"
-    set -- "POXUI_STARTUP_STATE_FILE=$poxui_startup_state"
+    set -- "POXUI_STARTUP_STATE_FILE=$poxui_startup_state" "POXUI_DNS_RULE_SETS=$poxui_state/dns-rule-sets"
     if [ -x "$poxui_root/sbin/fw4" ]; then
         set -- "$@" "POXUI_FW4_EVENTS=1"
     fi

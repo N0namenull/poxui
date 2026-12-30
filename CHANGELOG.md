@@ -1,5 +1,20 @@
 # Changelog
 
+## PoxUI 0.4.0
+
+Adapted [AxUI 0.3.0 and its follow-up fixes](https://github.com/N0namenull/axui/commit/dcefae379eb1732385823e404ff9ecc6e813461a), including selected changes from [KeenProxy 1.3.0](https://github.com/ordo-systems/keen-proxy/releases/tag/v1.3.0).
+
+- Add up to 64 local IPv4 DNS records through Settings and Apply. Exact names and wildcard suffixes stay local, including during background refresh, and never enter Geneva diagnostics.
+- Scope UDP TPROXY policy rules to LAN ingress. Check conflicts before Apply and restore missing rules without taking ownership of other services' routes.
+- Spread TCP redirects across a port range to avoid collisions between clients: **7901–7932** by default, capped at 65535. With Geneva enabled the range must stay outside the reserved probe ports **30000–30383**; Apply rejects overlapping ranges.
+- Reduce DNS refresh work and keep changing DNS fallback rules in the service runtime directory instead of persistent storage.
+- Retry stale pooled DoH connections and accept VLESS REALITY links with `spx` (the engine ignores the path).
+- Batch audit and system journal writes. Shut down cleanly to save pending entries; a power failure can lose them. Route history stays in RAM.
+- Load explicitly enrolled firmware modules at startup in either interception mode.
+- Extend a MAC-only **Off** override to additional IPv4 addresses learned for the same device, and sanitize route diagnostics against client data.
+
+Keep the current installation method. Back up settings and Geo snapshots; remove `dns.records` before rolling back to 0.3.0 or earlier. See the [upgrade guide](docs/en/getting-started.md). Micro remains limited to one VLESS connection.
+
 ## PoxUI 0.3.0
 
 - First independent PoxUI release based on AxUI 0.2.0. Use the PoxUI bootstrap for Entware or native OpenWrt. Do not run both services on the same router.

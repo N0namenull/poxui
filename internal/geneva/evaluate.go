@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/n0namenull/poxui/internal/model"
 )
 
 type evaluation struct {
@@ -30,7 +32,7 @@ type evaluation struct {
 // duplicate ids or reuse of a worker's source-port block while still active.
 func (e *evaluation) request(ctx context.Context, cancel context.CancelFunc, r event, in io.Writer) error {
 	worker := -1
-	base := 30000 + 128*e.lane
+	base := model.GenevaFirstPort + model.GenevaPortsPerLane*e.lane
 	for i := range e.workers {
 		if r.Lports == fmt.Sprintf("%d-%d", base+64*i, base+64*i+63) {
 			worker = i
@@ -78,7 +80,7 @@ func (e *evaluation) run(ctx context.Context, c *runtimeCLI, k Key, args []strin
 	defer cancel()
 	e.seen = make(map[int]bool)
 	e.completed = false
-	args = append(args, "--probe", "external", "--events", "-", "--ip", k.Addr.Addr().String(), "--port", strconv.Itoa(int(k.Addr.Port())), "--workers", strconv.Itoa(e.workers), "--local-ports", strconv.Itoa(30000+128*e.lane), "--firewall", "none", "-q", strconv.Itoa(322+e.lane), "--mark", "0x20000000", "--runs", "1")
+	args = append(args, "--probe", "external", "--events", "-", "--ip", k.Addr.Addr().String(), "--port", strconv.Itoa(int(k.Addr.Port())), "--workers", strconv.Itoa(e.workers), "--local-ports", strconv.Itoa(model.GenevaFirstPort+model.GenevaPortsPerLane*e.lane), "--firewall", "none", "-q", strconv.Itoa(322+e.lane), "--mark", "0x20000000", "--runs", "1")
 	err := c.run(ctx, args, func(line []byte, in io.Writer) error {
 		if line[0] != '{' {
 			num, _, ok := bytes.Cut(line, []byte{'\t'})

@@ -34,11 +34,16 @@ func (d *Daemon) enableGeneva() {
 	fallback := d.cfg.GenevaFallback()
 	server := d.serverHosts[fallback]
 	matcher := d.domainFallback.Load()
+	local := d.cfg.DNS.LocalDNS()
 	policy := geneva.Policy{Processes: g.Processes.Or(2), Workers: g.Workers.Or(1), Timeout: time.Duration(g.TimeoutSeconds.Or(30)) * time.Second, Cooldown: time.Duration(g.CooldownMinutes.Or(60)) * time.Minute}
 	policy.FWMark = plan.FWMark
 	policy.Valid = func(k geneva.Key) bool {
 		ip := k.Addr.Addr()
 		if generation != d.eng.Generation() || !ip.Is4() || !ip.IsGlobalUnicast() || ip.IsPrivate() || strings.EqualFold(k.Host, strings.TrimSuffix(server, ".")) {
+			return false
+		}
+		// A local override invalidates even a still-fresh public answer from the previous policy.
+		if _, owned := local.Lookup(k.Host); owned {
 			return false
 		}
 		for _, prefix := range plan.Bypass {

@@ -4,6 +4,12 @@ For current releases, use the bootstrap for [OpenWrt](#native-openwrt-installati
 
 **Before installation.** PoxUI inherits fixes from AxUI and [KeenProxy 1.1.1](https://github.com/ordo-systems/keen-proxy/releases/tag/v1.1.1). Back up your configuration and any local Geo snapshots. An invalid GeoIP database can prevent routing from starting. Replace the snapshot or disable its rules and apply the configuration. Micro supports one VLESS connection; do not import a full KeenProxy configuration.
 
+**Upgrading to PoxUI 0.4.0.** Keep your installation method. Check that the entire TCP redirect range is free, including the panel and DNS ports: **7901–7932** by default (`intercept.tcp_port` and the next 31 ports, capped at 65535). For TPROXY, select a real LAN interface, not `lo`. Remove `dns.records` before rolling back to 0.3.0 or earlier.
+
+With Geneva enabled, Apply rejects redirect ranges overlapping probe ports **30000–30383**. Local DNS records never enter Geneva diagnostics, even when an old public address is still cached.
+
+To reduce flash writes, audit entries are saved after 10 seconds or 16 KiB, and system entries after 30 minutes or 64 KiB. System errors request an earlier write at most once every 30 seconds. A clean stop saves pending entries; a power failure can lose them. Route history stays in RAM.
+
 On OpenWrt and Entware, pass `--no-pkg-install` to the bootstrap to prevent automatic package installation. If a dependency is missing, the installer stops before replacing the running service. Install the reported packages manually and retry. Omit the flag for the usual automatic setup.
 
 ## Automatic route selection

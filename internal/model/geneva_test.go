@@ -33,3 +33,27 @@ func TestGenevaValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestGenevaRedirectPortRange(t *testing.T) {
+	cfg := &Config{Geneva: &Geneva{Enabled: true}}
+	cfg.Defaults()
+	for _, base := range []uint16{29968, 29969, 29999, 30000, 30383, 30384, 65535} {
+		cfg.Intercept.TCPPort = base
+		if err := cfg.Validate(); err != nil {
+			t.Fatalf("existing settings at %d must remain readable: %v", base, err)
+		}
+		err := cfg.ValidateDraft()
+		if base >= 29969 && base <= 30383 {
+			if err == nil || !strings.Contains(err.Error(), "Geneva probe ports") {
+				t.Errorf("overlap at %d: %v", base, err)
+			}
+		} else if err != nil {
+			t.Errorf("disjoint range at %d: %v", base, err)
+		}
+	}
+	cfg.Geneva.Enabled = false
+	cfg.Intercept.TCPPort = 29999
+	if err := cfg.ValidateDraft(); err != nil {
+		t.Fatal(err)
+	}
+}

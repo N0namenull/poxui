@@ -19,7 +19,7 @@ func TestGenevaSplit(t *testing.T) {
 	}
 	for _, enabled := range []bool{false, true} {
 		cfg.Geneva.Enabled = enabled
-		_, _, groups, _ := groupRuleSets(cfg, t.TempDir(), "", nil)
+		_, _, groups, _ := groupRuleSets(cfg, t.TempDir(), t.TempDir(), "", nil)
 		var named []string
 		for _, g := range groups {
 			if !g.dns {

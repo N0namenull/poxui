@@ -108,6 +108,7 @@ start() {
     (
         trap '' HUP
         export POXUI_STARTUP_STATE_FILE="$startup_state"
+        export POXUI_DNS_RULE_SETS="$state/dns-rule-sets"
         exec "$binary" -config "$prefix/etc/poxui/config.yaml" \
             -rule-sets "$prefix/var/lib/poxui/rule-sets" \
             -iptables "$prefix/sbin/iptables" -iptables-restore "$prefix/sbin/iptables-restore"

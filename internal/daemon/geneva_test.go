@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"github.com/miekg/dns"
+	"github.com/n0namenull/poxui/internal/compile"
 	"github.com/n0namenull/poxui/internal/geneva"
 	"github.com/n0namenull/poxui/internal/model"
 	"github.com/n0namenull/poxui/internal/netfilter"
@@ -40,5 +41,29 @@ func TestGenevaAdmission(t *testing.T) {
 	d.fenceGeneva()
 	if d.geneva.Status().State != "disabled" {
 		t.Fatal("stale policy")
+	}
+}
+
+func TestGenevaLocalOverridesAndUnsafePlan(t *testing.T) {
+	cfg := quietConfig(t)
+	cfg.Geneva = &model.Geneva{Enabled: true}
+	cfg.Groups = []model.Group{{Name: "sites", Target: model.TargetGeneva, Entries: []string{"example.test"}}}
+	cfg.DNS.Records = []model.DNSRecord{{Name: "printer.example.test", IP: "192.0.2.1"}, {Name: "*.home.example.test", IP: "192.0.2.2"}}
+	d := newMemoryDaemon(t, filepath.Join(t.TempDir(), "config.yaml"), &gateRunner{})
+	d.cfg, d.planOn = cfg, true
+	d.domainFallback.Store(compile.NewDNSFallbackMatcher(cfg))
+	d.enableGeneva()
+	defer d.fenceGeneva()
+	k := geneva.Key{Addr: netip.MustParseAddrPort("198.51.100.1:443")}
+	for _, name := range []string{"printer.example.test", "nas.home.example.test", "home.example.test"} {
+		k.Host = name
+		d.domains.ObserveAtState(name, dnsAnswer(name+".", 300, "198.51.100.1"), "observed", time.Now())
+		if got := d.geneva.Decide(k, true).Observe; got != (name == "home.example.test") {
+			t.Fatalf("observation for %s with cached public address: %v", name, got)
+		}
+	}
+	d.discardUnsafePlanLocked(t.Context())
+	if d.geneva.Decide(k, true).Observe || d.geneva.Status().State != "disabled" {
+		t.Fatal("Geneva still active after unsafe route was detached")
 	}
 }

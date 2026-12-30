@@ -8,7 +8,7 @@
 
 PoxUI lets you route traffic through a VLESS tunnel, send it directly or block it on Keenetic/Netcraze routers with Entware and on native OpenWrt. You can set rules by device, domain, IP range or UDP port.
 
-PoxUI is based on [AxUI 0.2.0](https://github.com/avatarDD/axui), a fork of [KeenProxy](https://github.com/ordo-systems/keen-proxy). Thanks to the AxUI authors, Ordo Systems and all contributors. Do not start PoxUI alongside AxUI: they share interception ports.
+PoxUI is based on [AxUI](https://github.com/N0namenull/axui), a fork of [KeenProxy](https://github.com/ordo-systems/keen-proxy), and includes updates through AxUI 0.3.0. Thanks to the AxUI authors, Ordo Systems and all contributors. Do not start PoxUI alongside AxUI: they share interception ports.
 
 **What changed in PoxUI (2026-12-14):** To target routers with **128 MiB of RAM**, we simplified the Vue panel, reduced cache sizes and limited the embedded [sing-box-lx](https://github.com/Leadaxe/sing-box-lx) engine to one VLESS connection. PoxUI is experimental. Compatibility depends on firmware and kernel modules.
 
@@ -102,6 +102,8 @@ CI exposes the independent **Micro 128 MiB** memory certification and the compil
 ## Configuration and router installation
 
 Choose the bootstrap below or [signed Entware and OpenWrt packages](docs/en/getting-started.md#native-packages) starting with PoxUI v0.3.0. Do not install a package over a bootstrap installation.
+
+**Upgrading to 0.4.0?** Reserve TCP ports **7901–7932** with the default settings. With Geneva enabled, keep the redirect range outside 30000–30383. See [upgrade notes](docs/en/getting-started.md) and [local DNS records](docs/en/user-guide.md).
 
 For manual installation, download the files for your router from [GitHub Releases](https://github.com/n0namenull/poxui/releases/latest) and verify them against `SHA256SUMS` before transferring them to the router.
 
