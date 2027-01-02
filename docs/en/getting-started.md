@@ -96,7 +96,8 @@ If Apply fails with UDP interception enabled, see [TPROXY troubleshooting on Kee
 
 Micro limits features and working data to fit its tested 128 MiB workload:
 
-- **One VLESS connection.** The engine registers only VLESS over TCP (plain, TLS, or Reality) plus direct/block routing; subscriptions, failover, other protocols, FakeIP, remote filter lists, and presets are not available. Configuration validation rejects them with an exact field path instead of silently dropping them.
+- **One VLESS connection.** See [transports](user-guide.md#vless-connection). Subscriptions, failover, other protocols, FakeIP and remote filter lists are not available.
+- **Before installing or updating on a shared LAN**, isolate the panel. The primary private LAN has tokenless management by default, including read access to the VLESS link. To require sign-in, set `require_token: true` under `api` and remove `no_token_from` exceptions. [Access policy](user-guide.md#access-the-panel)
 - **Bounded configuration.** At most one connection, 16 groups, 1024 total entries, 32 networks, and 128 clients. Exceeding a limit fails validation; nothing is truncated.
 - **Bounded runtime memory.** Production defaults cap the Go memory limit at 48 MiB with a 20% GC trigger and cap `GOMAXPROCS` at 2 (the scheduler's parallelism); the daemon is gated under a 128 MiB router container without swap with RSS and lifetime peak at most 64 MiB. Caches, journals, and statistics are reduced accordingly.
 - **Minimal panel.** The web panel keeps status, the single connection, routing groups, clients, and basic settings. Update, diagnostics, journals, and other excluded sections are not present.

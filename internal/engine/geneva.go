@@ -17,6 +17,7 @@ import (
 // GenevaRouter is injected only in the live daemon, not during validation.
 type GenevaRouter interface {
 	Decide(geneva.Key, bool) geneva.Decision
+	Skip(geneva.SkipReason)
 	DialContext(context.Context, geneva.Key, int) (net.Conn, error)
 	Observe(context.Context, geneva.Key, uint64, net.Conn, error) net.Conn
 }
@@ -58,27 +59,41 @@ func (g *genevaOutbound) normal() adapter.Outbound {
 	return g.fallback
 }
 func (g *genevaOutbound) ListenPacket(ctx context.Context, dst M.Socksaddr) (net.PacketConn, error) {
+	if g.manager != nil {
+		g.manager.Skip(geneva.Unsupported)
+	}
 	return g.normal().ListenPacket(ctx, dst)
 }
-func sniffKey(m *adapter.InboundContext, dst M.Socksaddr) (geneva.Key, bool) {
-	if m == nil || m.Domain == "" || m.ECHPublicName != "" || !dst.Addr.Is4() || dst.Fqdn != "" || !((dst.Port == 443 && m.Protocol == "tls") || (dst.Port == 80 && m.Protocol == "http")) {
-		return geneva.Key{}, false
+func sniffKey(m *adapter.InboundContext, dst M.Socksaddr) (geneva.Key, geneva.SkipReason) {
+	if !dst.Addr.Is4() || dst.Fqdn != "" || (dst.Port != 80 && dst.Port != 443) {
+		return geneva.Key{}, geneva.Unsupported
+	}
+	if m == nil || m.Domain == "" || m.ECHPublicName != "" {
+		return geneva.Key{}, geneva.HiddenName
+	}
+	if (dst.Port == 443 && m.Protocol != "tls") || (dst.Port == 80 && m.Protocol != "http") {
+		return geneva.Key{}, geneva.Unsupported
 	}
 	name := stats.HostOf(*m)
 	if name == stats.InvalidHost {
-		return geneva.Key{}, false
+		return geneva.Key{}, geneva.HiddenName
 	}
 	if _, err := netip.ParseAddr(name); err == nil {
-		return geneva.Key{}, false
+		return geneva.Key{}, geneva.HiddenName
 	}
-	return geneva.Key{Host: name, Addr: netip.AddrPortFrom(dst.Addr, dst.Port)}, true
+	return geneva.Key{Host: name, Addr: netip.AddrPortFrom(dst.Addr, dst.Port)}, geneva.Eligible
 }
 func (g *genevaOutbound) DialContext(ctx context.Context, network string, dst M.Socksaddr) (net.Conn, error) {
-	if network != "tcp" || g.manager == nil {
+	if g.manager == nil {
 		return g.normal().DialContext(ctx, network, dst)
 	}
-	k, ok := sniffKey(adapter.ContextFrom(ctx), dst)
-	if !ok {
+	if network != "tcp" {
+		g.manager.Skip(geneva.Unsupported)
+		return g.normal().DialContext(ctx, network, dst)
+	}
+	k, reason := sniffKey(adapter.ContextFrom(ctx), dst)
+	if reason != geneva.Eligible {
+		g.manager.Skip(reason)
 		return g.normal().DialContext(ctx, network, dst)
 	}
 	d := g.manager.Decide(k, g.opts.Discover)

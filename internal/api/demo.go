@@ -48,6 +48,12 @@ func (d *Demo) Apply(ctx context.Context, cfg *model.Config) error {
 	return nil
 }
 
+func (d *Demo) PanelLAN() []netip.Prefix {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return daemon.PanelLANAddresses(d.cfg)
+}
+
 func (d *Demo) NoTokenFrom() []netip.Prefix {
 	d.mu.Lock()
 	defer d.mu.Unlock()

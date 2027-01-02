@@ -260,6 +260,9 @@ func (d *Daemon) applyConfigLocked(ctx context.Context, cfg *model.Config, save 
 	d.live.Store(cfg)
 	d.dnsAdmission.Resume()
 	d.enableGeneva()
+	if d.opt.AutoGeo && (prev == nil || !reflect.DeepEqual(prev.MicroGeo, cfg.MicroGeo)) {
+		d.wakeGeo()
+	}
 	d.recoveryConfigStale = false // The saved root and the retained configuration agree again.
 	if activation != nil {
 		d.startupBlocked = nil

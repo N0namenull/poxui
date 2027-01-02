@@ -2,6 +2,37 @@ package geneva
 
 import "time"
 
+// SkipReason identifies where a connection failed admission, without logging destinations.
+type SkipReason uint8
+
+const (
+	Eligible SkipReason = iota
+	Unsupported
+	HiddenName
+	MissingDNS
+	Protected
+)
+
+type Skipped struct {
+	Unsupported uint64 `json:"unsupported"`
+	Name        uint64 `json:"name"`
+	DNS         uint64 `json:"dns"`
+	Protected   uint64 `json:"protected"`
+}
+
+func (s *Skipped) add(reason SkipReason) {
+	switch reason {
+	case Unsupported:
+		s.Unsupported++
+	case HiddenName:
+		s.Name++
+	case MissingDNS:
+		s.DNS++
+	case Protected:
+		s.Protected++
+	}
+}
+
 type Decisions struct {
 	VPN    uint64 `json:"vpn"`
 	Direct uint64 `json:"direct"`
@@ -35,6 +66,8 @@ type Status struct {
 	Remaining  int            `json:"remaining_seconds"`
 	RSS        uint64         `json:"child_rss_bytes"`
 	Decisions  Decisions      `json:"decisions"`
+	Observed   uint64         `json:"observed"`
+	Skipped    Skipped        `json:"skipped"`
 	Rejected   uint64         `json:"rejected"`
 	Detection  map[string]int `json:"detection"`
 }
@@ -84,6 +117,8 @@ func (m *Manager) Status() Status {
 	}
 	st.RSS = m.load.last.Children
 	st.Decisions = m.decisions
+	st.Observed = m.observed
+	st.Skipped = m.skipped
 	st.Queued = len(m.queue)
 	st.Rejected = m.rejected
 	st.Retry = seconds(m.hold, now)

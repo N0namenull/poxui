@@ -12,7 +12,13 @@ Based on AxUI 0.2.0 with updates through [AxUI 0.3.0](https://github.com/N0namen
 - **Frontend dependencies**: versions are recorded in `web/package.json` and `web/package-lock.json`. Their upstream licenses and notices still apply to the embedded compiled frontend.
 - **TrustTunnel protocol**: provided by the embedded sing-box-lx implementation. PoxUI no longer downloads or launches the separate TrustTunnelClient executable. Previously installed copies retain their own licenses and are not removed by this installer.
 
-## Country databases
+## Automatic Micro routing catalogs
+
+The router fetches these separately from GitHub. They are not bundled in PoxUI or relicensed under its GPL:
+- GeoSite: [V2Fly domain-list-community](https://github.com/v2fly/domain-list-community), `dlc.dat`, [MIT](https://github.com/v2fly/domain-list-community/blob/master/LICENSE).
+- GeoIP: [sapics/ip-location-db](https://github.com/sapics/ip-location-db), `user-country-ipv4.mmdb`, [PDDL 1.0](https://opendatacommons.org/licenses/pddl/1-0/). Upstream notes that some aggregated inputs follow RIR terms.
+
+## Legacy country database sources (not enabled in Micro)
 
 Country databases are downloaded separately on the router, are approximate, and are not relicensed as GPL by this project. The built-in sources and their terms:
 

@@ -47,6 +47,7 @@ var domainSlotsLimit = 2
 
 // Options supplies local paths, runtime dependencies, and watchdog settings.
 type Options struct {
+	AutoGeo       bool // Start the built-in catalog updater only in the live service.
 	ConfigPath    string
 	InitialConfig *model.Config // optional validated startup snapshot; ownership transfers to the daemon
 	ARPPath       string        // /proc/net/arp
@@ -112,6 +113,7 @@ type Daemon struct {
 	cfg    *model.Config
 	// Geo upload I/O has its own lock; only immutable revisions reach Apply.
 	geoInputMu              sync.Mutex
+	geoUpdates              map[string]GeoUpdateStatus // under mu
 	activeGeo, candidateGeo preparedGeo
 	// Legacy scheduled downloads remain dormant. Micro uses pinned local
 	// snapshots instead of mutating the databases behind an applied rule.
@@ -223,7 +225,7 @@ func New(opt Options) *Daemon {
 		domains: domaincache.New(time.Now), domainSlots: make(chan struct{}, domainSlotsLimit), domainWake: make(chan struct{}, 1), domainUrgent: make(chan struct{}, 1), opt: opt, log: opt.Log, stats: stats.NewTracker(), journals: opt.Journals,
 		revisionEpoch: rand.Text(),
 	}
-	// Retain the legacy store for dormant loader paths and their tests.
+	// Micro shares the HTTPS client, not the legacy mutable MMDB files.
 	d.geoStore = geoip.NewStore(filepath.Join(filepath.Dir(opt.RuleSetDir), "geoip"))
 	d.geoWake = make(chan struct{}, 1)
 	d.confirmManagedConfig = configstore.ConfirmManaged
@@ -280,6 +282,14 @@ func (d *Daemon) Run(ctx context.Context) error {
 		return err
 	}
 	go d.stats.Run(ctx)
+	if d.opt.AutoGeo {
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			d.runMicroGeo(worker)
+		}()
+		defer func() { stop(); <-done }()
+	}
 	go d.runConfigMigration(ctx, activated)
 	watchDone := make(chan struct{})
 	go func() {
@@ -294,9 +304,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 		}
 	}
 	if ctx.Err() == nil {
-		// The micro build runs no background update, failover, or subscription
-		// loops; only stats, config migration, DNS domain fallback, device
-		// names, and the watchdog stay alive.
+		// These workers depend on active interception, unlike catalog downloads.
 		go d.runDomains(ctx)
 		go d.runDeviceNames(ctx)
 	}

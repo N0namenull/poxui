@@ -152,6 +152,7 @@ func run() int {
 	nativeOpenWrt := os.Getenv("POXUI_FW4_EVENTS") == "1"
 	panelConfig := cfg.API
 	d := daemon.New(daemon.Options{
+		AutoGeo:    true,
 		ConfigPath: *configPath, ARPPath: *arpPath, RuleSetDir: *ruleSetDir, WatchInterval: *watch,
 		DNSRuleSetDir: os.Getenv("POXUI_DNS_RULE_SETS"),
 		InitialConfig: cfg,

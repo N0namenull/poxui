@@ -5,6 +5,7 @@ import { NButton, NInput, NSelect } from 'naive-ui'
 import { Plus, Trash2 } from '@lucide/vue'
 import { store, selectableTargets } from '../store'
 import type { Client, Mode, Network } from '../types'
+import SplitSetup from '../components/SplitSetup.vue'
 
 const { t } = useI18n()
 const cfg = computed(() => store.state.config!)
@@ -47,6 +48,7 @@ function removeClient(c: Client) {
   <div class="page">
     <h1>{{ t('nav.clients') }}</h1>
     <p class="hint">{{ t('clients.intro') }}</p>
+    <SplitSetup />
 
     <h2>{{ t('clients.newNetwork') }}</h2>
     <div class="list">
@@ -92,4 +94,5 @@ h2{margin-top:20px;font-size:16px}
 .name{flex:1;min-width:120px}
 .cidr,.mac,.ip{width:150px}
 .mode,.target{width:130px}
+@media(max-width:850px){.row{flex-wrap:wrap}.name{flex:1 0 100%}.mode,.target,.cidr,.mac,.ip{flex:1 1 125px;min-width:0}}
 </style>

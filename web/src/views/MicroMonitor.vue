@@ -13,6 +13,10 @@ const { t } = useI18n()
 const message = useMessage()
 const st = computed(() => store.state.status)
 const geneva = computed(() => st.value?.geneva)
+const applied = store.applied
+const hasVPN = computed(() => applied.value?.connections?.some(c => !c.disabled))
+const hasSplit = computed(() => applied.value?.networks?.some(n => n.mode === 'split') ||
+  applied.value?.clients?.some(c => c.mode === 'split'))
 // Micro keeps a bounded live series only; no host history.
 const { snap } = useStats(3000, false)
 
@@ -160,7 +164,26 @@ async function control(action: 'pause' | 'resume') {
 
     <section v-if="geneva" class="geneva">
       <h2>{{ t('settings.genevaTitle') }}</h2>
-      <p class="hint">{{ t('monitor.genevaIntro') }}</p>
+      <template v-if="applied?.geneva?.enabled">
+        <p v-if="!hasSplit || !st?.sources" class="notice">
+          {{ t(hasSplit ? 'monitor.noSources' : 'clients.noSplit') }}
+          <RouterLink to="/network/clients">{{ t('nav.clients') }}</RouterLink>
+        </p>
+        <p v-else-if="!st.firewall" class="notice">{{ t('monitor.noFirewall') }}</p>
+        <p v-else class="hint">{{ t('monitor.genevaIntro') }}</p>
+        <p v-if="!hasVPN" class="hint">{{ t('monitor.noVPN') }}</p>
+        <p v-if="geneva.skipped?.dns" class="notice">{{ t('monitor.checkDNS') }}</p>
+        <dl class="facts">
+          <dt>{{ t('monitor.sources') }}</dt><dd>{{ st?.sources ?? 0 }}</dd>
+          <template v-if="geneva.skipped">
+            <dt>{{ t('monitor.observed') }}</dt><dd>{{ geneva.observed }}</dd>
+            <dt>{{ t('monitor.skippedDNS') }}</dt><dd>{{ geneva.skipped.dns }}</dd>
+            <dt>{{ t('monitor.skippedName') }}</dt><dd>{{ geneva.skipped.name }}</dd>
+            <dt>{{ t('monitor.skippedProtocol') }}</dt><dd>{{ geneva.skipped.unsupported }}</dd>
+            <dt>{{ t('monitor.skippedProtected') }}</dt><dd>{{ geneva.skipped.protected }}</dd>
+          </template>
+        </dl>
+      </template>
       <dl class="facts">
         <dt>{{ t('monitor.genevaState') }}</dt><dd>{{ stateLabel(geneva.state) }}</dd>
         <dt>{{ t('monitor.genevaReason') }}</dt><dd>{{ reasonLabel(geneva.reason) }}</dd>
@@ -183,6 +206,7 @@ async function control(action: 'pause' | 'resume') {
       </ul>
       <h3>{{ t('monitor.genevaDetection') }}</h3>
       <ul class="detection">
+        <li>{{ t('monitor.reachable') }}: {{ geneva.detection.reachable }}</li>
         <li>{{ t('monitor.genevaSuspected') }}: {{ geneva.detection.suspected }}</li>
         <li>{{ t('monitor.genevaConfirmed') }}: {{ geneva.detection.confirmed }}</li>
         <li>{{ t('monitor.genevaProbable') }}: {{ geneva.detection.probable }}</li>
@@ -228,6 +252,8 @@ async function control(action: 'pause' | 'resume') {
 </template>
 
 <style scoped>
+.notice{color:var(--warn)}
+.notice a{color:var(--accent)}
 .page{padding:16px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-top:12px}
 .card{display:flex;flex-direction:column;gap:6px;padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--surface)}

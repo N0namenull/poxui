@@ -21,7 +21,7 @@ const (
 
 // ValidateVariant rejects configurations the micro build cannot serve within
 // its memory budget. It runs after Validate on structurally valid input. The
-// only tunnel is a standalone VLESS TCP link; Geo requires bounded snapshots.
+// only tunnel is a standalone VLESS link; Geo requires bounded snapshots.
 func (c *Config) ValidateVariant() error {
 	if len(c.Connections) > 1 {
 		return fmt.Errorf("connections: micro supports at most one connection, got %d", len(c.Connections))
@@ -33,8 +33,8 @@ func (c *Config) ValidateVariant() error {
 			return fmt.Errorf("%s: type %q is not supported in micro; only link is allowed", where, cn.Type)
 		}
 		out, err := links.Parse(cn.Link)
-		if err != nil || out["type"] != "vless" || out["transport"] != nil {
-			return fmt.Errorf("%s: link: only a VLESS TCP link is allowed in micro", where)
+		if err != nil || out["type"] != "vless" {
+			return fmt.Errorf("%s: link: expected a supported VLESS link", where)
 		}
 		if cn.Detour != "" {
 			return fmt.Errorf("%s: detour is not supported in micro", where)

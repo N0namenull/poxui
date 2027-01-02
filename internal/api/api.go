@@ -1,6 +1,6 @@
 // Package api serves the PoxUI HTTP API and web interface.
 //
-// Authentication accepts Authorization: Bearer or a server-side panel session.
+// Management accepts a direct primary-LAN connection, Bearer or a panel session.
 // The management token is loaded from api.token_file or created on first startup.
 // A separate address guard restricts access to private, loopback, and link-local
 // peers even when the listening port is exposed.
@@ -46,6 +46,7 @@ type Daemon interface {
 	Journal(kind journal.Kind) *journal.Journal
 	// NoTokenFrom lists networks permitted to access the panel without a token.
 	NoTokenFrom() []netip.Prefix
+	PanelLAN() []netip.Prefix
 }
 
 // Server binds daemon operations, authentication policy, and embedded UI assets.
@@ -108,6 +109,7 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	mux.Handle("PUT /api/config", s.auth(s.putConfig))
 	mux.Handle("POST /api/config/validate", s.auth(s.validateConfig))
 	mux.Handle("POST /api/geo/snapshots/{kind}", s.auth(s.stageGeoSnapshot))
+	mux.Handle("GET /api/geo/snapshots/{kind}/{digest}", s.auth(s.geoCatalog))
 	mux.Handle("GET /api/devices", s.auth(s.devices))
 	mux.Handle("GET /api/interfaces", s.auth(s.interfaces))
 	mux.Handle("GET /api/stats", s.auth(s.stats))
@@ -139,26 +141,34 @@ func (s *Server) tokenCookieOK(r *http.Request) bool {
 	return s.sessions.valid(r)
 }
 
-// trustedNet finds the configured token-exempt network containing the peer.
-// It uses only RemoteAddr; client-controlled forwarding headers are untrusted.
-// Requests addressed to a public name never qualify: a web page can rebind such
-// a name to the router and would otherwise share the panel's origin.
-func (s *Server) trustedNet(r *http.Request) (netip.Prefix, bool) {
+// trustedNet checks the real socket endpoints, never forwarded headers.
+// A public Host must not acquire privileges through DNS rebinding. Explicit
+// exceptions retain their limited rights, even on the primary interface.
+func (s *Server) trustedNet(r *http.Request) (network netip.Prefix, primary bool) {
 	if !localHost(r.Host) {
-		return netip.Prefix{}, false
+		return
 	}
-	host, _, _ := net.SplitHostPort(r.RemoteAddr)
-	a, err := netip.ParseAddr(host)
+	remote, err := netip.ParseAddrPort(r.RemoteAddr)
 	if err != nil {
-		return netip.Prefix{}, false
+		return
 	}
-	a = a.Unmap()
+	peer := remote.Addr().Unmap()
 	for _, p := range s.D.NoTokenFrom() {
-		if p.Contains(a) {
-			return p, true
+		if p.Contains(peer) {
+			return p, false
 		}
 	}
-	return netip.Prefix{}, false
+	local, ok := r.Context().Value(http.LocalAddrContextKey).(*net.TCPAddr)
+	if !ok || !peer.IsPrivate() {
+		return
+	}
+	dst := local.AddrPort().Addr().Unmap()
+	for _, p := range s.D.PanelLAN() {
+		if p.Addr() == dst && p.Contains(peer) {
+			return p.Masked(), true
+		}
+	}
+	return
 }
 
 // localSuffixes are special-use domains that public DNS cannot delegate to a
@@ -188,17 +198,24 @@ func localHost(hostport string) bool {
 	return false
 }
 
-func (s *Server) panelAuthorized(r *http.Request) bool {
-	_, trusted := s.trustedNet(r)
-	return trusted || s.tokenOK(r)
+type primaryLANKey struct{}
+
+func primaryLAN(r *http.Request) bool {
+	return r.Context().Value(primaryLANKey{}) != nil
 }
 
 // auth accepts trusted-network peers or a valid token before calling the endpoint.
 func (s *Server) auth(h http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !s.panelAuthorized(r) {
-			writeError(w, http.StatusUnauthorized, "token login required")
-			return
+		if !s.tokenOK(r) {
+			network, primary := s.trustedNet(r)
+			if !network.IsValid() {
+				writeError(w, http.StatusUnauthorized, "token login required")
+				return
+			}
+			if primary {
+				r = r.WithContext(context.WithValue(r.Context(), primaryLANKey{}, true))
+			}
 		}
 		h(w, r)
 	})
@@ -242,8 +259,9 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 // can enter the UI without a login prompt.
 func (s *Server) session(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	p, trusted := s.trustedNet(r)
-	out := map[string]any{"authed": trusted || s.tokenOK(r), "trusted": trusted, "ip": clientIP(r)}
+	p, primary := s.trustedNet(r)
+	trusted := p.IsValid()
+	out := map[string]any{"authed": trusted || s.tokenOK(r), "trusted": trusted, "primary_lan": primary, "ip": clientIP(r)}
 	if trusted {
 		out["network"] = p.String()
 		if !s.tokenOK(r) && r.URL.Query().Get("open") == "1" && s.firstTrustedVisit(clientIP(r)) {
@@ -339,13 +357,13 @@ func (s *Server) validateConfig(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-// Runtime controls require the management token even on trusted subnets.
+// Explicit CIDR exceptions are not sufficient for runtime control.
 func (s *Server) genevaControl(paused bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !requireBrowserJSON(w, r) {
 			return
 		}
-		if !s.tokenOK(r) {
+		if !primaryLAN(r) && !s.tokenOK(r) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"code": "panel_token_required", "error": "panel token required"})
 			return
 		}
@@ -368,7 +386,7 @@ func (s *Server) genevaStrategyDelete(w http.ResponseWriter, r *http.Request) {
 	if !requireBrowserJSON(w, r) {
 		return
 	}
-	if !s.tokenOK(r) {
+	if !primaryLAN(r) && !s.tokenOK(r) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"code": "panel_token_required", "error": "panel token required"})
 		return
 	}
@@ -395,6 +413,28 @@ func (s *Server) genevaStrategyDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// geoCatalog also accepts a staged revision not yet referenced by the live config.
+func (s *Server) geoCatalog(w http.ResponseWriter, r *http.Request) {
+	kind, digest := r.PathValue("kind"), r.PathValue("digest")
+	if (kind != "site" && kind != "ip") || !model.ValidMicroGeoDigest(digest) {
+		writeError(w, http.StatusNotFound, "not found")
+		return
+	}
+	reader, ok := s.D.(interface {
+		GeoCatalog(context.Context, string, string) (*microgeo.Choices, error)
+	})
+	if !ok {
+		writeError(w, http.StatusServiceUnavailable, "Geo catalog is unavailable")
+		return
+	}
+	values, err := reader.GeoCatalog(r.Context(), kind, digest)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "Cannot read Geo snapshot")
+		return
+	}
+	writeJSON(w, http.StatusOK, values)
 }
 
 // stageGeoSnapshot accepts a raw GeoSite or GeoIP snapshot and stages it locally.
@@ -449,7 +489,9 @@ func (s *Server) putConfig(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	ctx = daemon.WithActor(ctx, daemon.Actor{Who: "user", From: clientIP(r)})
 	tokenOK := s.tokenOK(r)
-	if !tokenOK {
+	if primaryLAN(r) {
+		ctx = daemon.WithPrimaryLANAccess(ctx)
+	} else if !tokenOK {
 		ctx = daemon.RestrictPanelAccess(ctx)
 	}
 	if err := s.D.Apply(ctx, cfg); err != nil {
@@ -513,13 +555,18 @@ func (s *Server) parseLink(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
-	if o["type"] != "vless" || o["transport"] != nil {
-		writeError(w, http.StatusUnprocessableEntity, "micro supports only VLESS over TCP")
+	if o["type"] != "vless" {
+		writeError(w, http.StatusUnprocessableEntity, "micro supports only VLESS")
 		return
+	}
+	// Transport fields can contain authorization headers, private paths and keys.
+	transport := "tcp"
+	if tr, ok := o["transport"].(map[string]any); ok {
+		transport = profileString(tr, "type")
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"type": model.ConnLink, "name": links.Name(link), "protocol": o["type"],
-		"server": o["server"], "port": o["server_port"], "tls": o["tls"] != nil, "transport": o["transport"],
+		"server": o["server"], "port": o["server_port"], "tls": o["tls"] != nil, "transport": transport,
 	})
 }
 

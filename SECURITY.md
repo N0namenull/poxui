@@ -18,7 +18,7 @@ Pull requests, pushes to `main`, and daily scheduled runs scan reachable Go code
 
 - Treat configuration GET/export and raw connection profiles as sensitive even after authentication.
 - Prefer the [diagnostic ZIP](docs/en/troubleshooting.md#download-the-diagnostic-zip) for support. Follow the guide's privacy checklist before sharing any export.
-- Keep the management API on a trusted private network. Trusted-network access without a token is an explicit administrator policy, not an authentication mechanism for untrusted clients. It applies only when the panel is opened by IP address or a local name, and changing panel access settings always requires the token.
+- Keep the management API on a trusted private network. By default any device sharing the router's primary private LAN subnet can read VLESS credentials and change routes, DNS, and Geneva settings. On a shared network set `api.require_token: true` and remove `api.no_token_from` exceptions before upgrading. Do not proxy or forward the panel from untrusted networks: a proxy on the LAN may appear local. Tokenless access requires an IP address or local Host; changing the access policy itself requires the token.
 - Use [panel HTTPS](docs/en/user-guide.md#panel-https) when the management network is not fully trusted. Session revocation does not protect the token when it is sent over plain HTTP.
 - Preserve SSH access and a recovery path before changing interception or DNS settings.
 - Diagnose individual HTTP, HTTPS, data-transfer, and DNS paths separately. A green health badge is not a general security or connectivity guarantee.

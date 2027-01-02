@@ -16,6 +16,9 @@ import (
 	"github.com/sagernet/sing-box/protocol/block"
 	"github.com/sagernet/sing-box/protocol/direct"
 	"github.com/sagernet/sing-box/protocol/vless"
+	// These client transports register their constructors at package initialization.
+	_ "github.com/sagernet/sing-box/transport/v2rayquic"
+	_ "github.com/sagernet/sing-box/transport/v2rayxhttp"
 )
 
 // BuildVariant identifies the protocol registry compiled into this executable.
@@ -25,8 +28,7 @@ const BuildVariant = "micro"
 // interception and a direct inbound, direct, VLESS, and block outbounds,
 // and UDP/TCP/TLS/HTTPS DNS transports with hosts/local
 // fallbacks. include.*, subscription egress, FakeIP, selector/urltest groups,
-// SOCKS, Trojan, Shadowsocks, TrustTunnel, and XHTTP are deliberately absent;
-// their configurations fail validation as unknown types. QUIC is not included.
+// SOCKS, Trojan, Shadowsocks and TrustTunnel are deliberately absent.
 func Context(ctx context.Context) context.Context {
 	in := inbound.NewRegistry()
 	registerGatedInbounds(in)

@@ -110,7 +110,7 @@ export function panelTokenRefusal(e: unknown): boolean {
 }
 
 // Records whether the current session entered from a trusted network.
-export const session = reactive({ trusted: false, network: '', ip: '' })
+export const session = reactive({ trusted: false, primaryLAN: false, network: '', ip: '' })
 
 // Fill optional collections in place so draft editors can mutate them safely.
 // Null is inherit, same as omission. Do not invent an empty system object: that
@@ -245,6 +245,7 @@ export const store = {
     const s = await api.session(open)
     if (sessionAtLoad !== draftSession) return s
     session.trusted = s.trusted
+    session.primaryLAN = s.primary_lan === true
     session.network = s.network ?? ''
     session.ip = s.ip
     return s

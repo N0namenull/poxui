@@ -21,7 +21,7 @@ func TestParallelBudgetsAndDeduplication(t *testing.T) {
 		t.Fatal("allowed extra starts")
 	}
 	m := New(nil, nil)
-	m.Activate(Policy{Workers: 2, Valid: func(Key) bool { return true }})
+	m.Activate(Policy{Workers: 2, Check: func(Key) SkipReason { return Eligible }})
 	defer m.Fence()
 	a, alias := keyOf(1), keyOf(2)
 	alias.Host = a.Host
@@ -80,7 +80,7 @@ func TestParallelLanePorts(t *testing.T) {
 
 func TestParallelPauseAndPressure(t *testing.T) {
 	m := New(nil, nil)
-	m.Activate(Policy{Processes: 3, Workers: 2, Valid: func(Key) bool { return true }, VPN: func(context.Context, Key) (net.Conn, error) { panic("unexpected dial") }})
+	m.Activate(Policy{Processes: 3, Workers: 2, Check: func(Key) SkipReason { return Eligible }, VPN: func(context.Context, Key) (net.Conn, error) { panic("unexpected dial") }})
 	m.load.last.Available = 128 << 20
 	var live []context.Context
 	for i := range 3 {

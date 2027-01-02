@@ -65,7 +65,7 @@ type Input struct {
 	// Geo contains the verified selections prepared from immutable Micro snapshots.
 	Geo *microgeo.Rules
 	// Micro selects the poxui_micro build variant: exactly one standalone
-	// VLESS TCP link may exist, and a disabled standalone profile compiles a
+	// VLESS link may exist, and a disabled standalone profile compiles a
 	// block outbound under its own ID instead of a failover selector over a
 	// missing chain, so routing never leaks to direct.
 	Micro bool

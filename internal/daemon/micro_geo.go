@@ -22,6 +22,13 @@ func (d *Daemon) StageGeoSnapshot(ctx context.Context, kind string, src io.Reade
 	return microgeo.Stage(ctx, d.opt.ConfigPath, kind, src)
 }
 
+// GeoCatalog serializes database walks with Apply to bound peak memory.
+func (d *Daemon) GeoCatalog(ctx context.Context, kind, digest string) (*microgeo.Choices, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return microgeo.Catalog(ctx, d.opt.ConfigPath, kind, digest)
+}
+
 // ValidateGeo checks selected revisions without changing the active rules.
 // Serialize with Apply so simultaneous requests cannot multiply the import peak.
 func (d *Daemon) ValidateGeo(ctx context.Context, cfg *model.Config) error {

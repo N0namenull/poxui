@@ -138,11 +138,14 @@ func configChanges(prev, cfg *model.Config) string {
 	if !reflect.DeepEqual(prev.Intercept, cfg.Intercept) {
 		parts = append(parts, "interception changed")
 	}
-	if !reflect.DeepEqual(prev.API.NoTokenFrom, cfg.API.NoTokenFrom) {
-		if len(cfg.API.NoTokenFrom) == 0 {
-			parts = append(parts, "tokenless login disabled")
-		} else {
+	if prev.API.RequireToken != cfg.API.RequireToken || !reflect.DeepEqual(prev.API.NoTokenFrom, cfg.API.NoTokenFrom) {
+		switch {
+		case len(cfg.API.NoTokenFrom) > 0:
 			parts = append(parts, "tokenless login from "+strings.Join(cfg.API.NoTokenFrom, ", "))
+		case cfg.API.RequireToken:
+			parts = append(parts, "tokenless login disabled")
+		default:
+			parts = append(parts, "tokenless management on primary LAN")
 		}
 	}
 	if !slices.Equal(prev.GeoIP.Databases, cfg.GeoIP.Databases) {

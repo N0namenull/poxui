@@ -16,7 +16,12 @@ import (
 func TestQueueIsolation(t *testing.T) {
 	m := New(nil, nil)
 	valid := true
-	m.Activate(Policy{Workers: 2, Valid: func(Key) bool { return valid }})
+	m.Activate(Policy{Workers: 2, Check: func(Key) SkipReason {
+		if valid {
+			return Eligible
+		}
+		return MissingDNS
+	}})
 	k := keyOf(1)
 	if d := m.Decide(k, true); !d.Observe || d.Path != "direct" || m.Status().Queued != 0 {
 		t.Fatal(d)
@@ -49,12 +54,12 @@ func TestQueueIsolation(t *testing.T) {
 		t.Fatal("timer retry")
 	}
 	m.Fence()
-	m.Activate(Policy{Workers: 1, Valid: func(Key) bool { return true }})
+	m.Activate(Policy{Workers: 1, Check: func(Key) SkipReason { return Eligible }})
 	m.recordResult(k, gen, failed)
 	if m.Status().Queued != 0 {
 		t.Fatal("stale generation")
 	}
-	m.policy.Valid = func(Key) bool { return false }
+	m.policy.Check = func(Key) SkipReason { return MissingDNS }
 	m.entries[k] = &record{state: confirmed, blocked: true, slot: 1, expires: time.Now().Add(time.Hour)}
 	if m.Decide(k, true).Path != "block" || m.entries[k].slot != -1 {
 		t.Fatal("stale DNS retained a runtime assignment")
@@ -63,7 +68,7 @@ func TestQueueIsolation(t *testing.T) {
 	if d := m.Decide(k, true); d.Path != "direct" || d.Observe {
 		t.Fatal("expired DNS fallback did not return to ordinary Split", d)
 	}
-	m.policy.Valid = func(Key) bool { return true }
+	m.policy.Check = func(Key) SkipReason { return Eligible }
 	m.entries[k] = &record{state: confirmed, blocked: true, slot: -1, expires: time.Now().Add(time.Hour)}
 	if d := m.Decide(k, true); d.Path != "block" {
 		t.Fatal(d)

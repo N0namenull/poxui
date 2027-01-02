@@ -4,7 +4,9 @@ PoxUI Micro keeps five working sections: Overview, Connection, Rules, Clients an
 
 ## Access the panel { #access-the-panel }
 
-Open the URL printed by the installer or `poxui --url`. Read the token with `poxui --key`; these commands accept `--config` for a non-default configuration. Keep the token private.
+Open the router's LAN IP or local name from the same private subnet as `lan.interface`. By default this opens the panel without a token. The check uses the actual client and router socket addresses, not the list in **Clients**. Other local networks require a token. Public peers are denied even with a token.
+
+**All devices on that subnet can read the VLESS link and change DNS, rules and Geneva.** On a shared network enable **Settings → Require a token on the primary LAN** (`api.require_token: true`). A configured `api.no_token_from` list replaces automatic access with the original restricted exceptions; remove it to require a token everywhere. Changing panel access or LAN interfaces requires the token. Use `poxui --url` and `poxui --key` with `--config` for a non-default path. Keep the token private.
 
 ### Panel HTTPS { #panel-https }
 
@@ -17,31 +19,37 @@ Overview shows interception and DNS state, connection/group/device counts, and l
 ## 2. Add the VLESS connection { #vless-connection }
 
 1. Open **Connection** and paste exactly one `vless://` link.
-2. Preview the parsed result. Micro accepts TCP with `security=none`, TLS or Reality. Other transports and protocols are rejected.
+2. Check the transport: TCP/RAW, WebSocket, gRPC, HTTP/H2, HTTPUpgrade, XHTTP/SplitHTTP or QUIC. The link controls security (plain, TLS or REALITY). QUIC requires TLS without extra keys or packet disguises. XHTTP with Vision requires VLESS encryption. The embedded engine does not implement mKCP or Xray-specific XHTTP `downloadSettings`.
 3. Optionally enter a display name, then add or replace the connection.
 4. Use the switch to disable/enable it in the draft. Replacing the link retains its ID so group, client and DNS references remain valid.
 
-VLESS TCP links with REALITY may include `spx`. The engine ignores the SpiderX path and does not emulate Xray's path behavior.
+VLESS links with REALITY may include `spx`. The engine ignores the SpiderX path and does not emulate Xray's path behavior.
 
 Do not share real links: they contain credentials and server details. There is one connection only; subscriptions, failover and WireGuard imports are not supported.
 
-## 3. Create manual rules
+## 3. Choose destinations
 
-Open **Rules** and create a group:
+In **Rules → Services**, select **YouTube**, **Telegram** and **AI services**, choose the active VLESS connection, then **Add selected → Apply**. No downloads are needed. Each starter list becomes an editable group. Telegram includes [IPv4 ranges](https://core.telegram.org/resources/cidr.txt); AI includes ChatGPT, Claude, Gemini, DeepSeek and others. Lists are not exhaustive and saved entries do not automatically update.
+
+In **Rules → Add group**, search for GeoSite categories or GeoIP countries, select a route and Apply. Use separate groups for categories, countries and manual entries. The router downloads the lists on startup and checks GitHub daily. No file upload is required. Each country shows its subnet count. Countries that would exceed the [shared limit](development.md#experimental-geosite-and-geoip) are greyed out, even if one country alone exceeds it.
+
+**Settings → GeoSite and GeoIP** shows the next check or retry for each source. A failed update keeps the working rules. Previously imported files remain pinned: choose **Enable auto-update → Apply** to switch. **Revision and manual import** lets you pin a custom file instead. Disabling a source removes its selections from the draft and stops updates after Apply.
+
+To edit a group manually, expand its entries:
 
 - **Domain:** plain names and supported domain suffix forms; a domain rule can also match subdomains.
 - **IP/CIDR:** explicit IPv4 addresses or prefixes.
 - **UDP ports:** individual destination ports or ranges, excluding 53 and 443; requires TPROXY.
 
-Choose VLESS, **Direct** or **Block**. Global Block groups run before client or network policies. Disabled groups and entries remain saved but inactive. Micro does not download native rule sets, presets or remote filter lists. [Experimental GeoSite and GeoIP](development.md#experimental-geosite-and-geoip) are optional, local snapshots; the default uses manual rules without Geo.
+Choose VLESS, **Direct** or **Block**. Global Block groups run before client or network policies. Disabled groups and entries remain saved but inactive.
 
 Domain matching uses TLS SNI/HTTP Host where available. Without a readable name, recent bounded DNS observations can supply an IPv4 fallback. Test shared/CDN destinations carefully.
 
 ## 4. Assign networks and clients
 
-Open **Clients**:
+**Clients** determines which devices use the destinations in **Rules**. With no networks configured, use **Enable Split** for the detected primary IPv4 LAN or add a subnet manually. Review the subnet before applying.
 
-- **Split:** evaluate manual groups, then the default direct behavior.
+- **Split:** evaluate groups, then use direct routing or Geneva discovery if enabled.
 - **Full tunnel:** send participating TCP and UDP through VLESS without Split groups.
 - **Off:** do not route the client through VLESS.
 
@@ -49,9 +57,15 @@ A client override is identified by MAC address and takes precedence over its net
 
 On a single LAN, a MAC-only **Off** override covers additional IPv4 addresses learned for the same device, except conflicting or reserved addresses. Apply checks the ARP table before adding such an override. If the table cannot be read, retry after discovery recovers or assign a fixed address.
 
+### Geneva without a VPN
+
+Check **Overview** for interception, sources and skipped connections. Discovery requires Split traffic without an explicit rule, IPv4 TCP port 80 or 443, readable HTTP Host or TLS SNI and a fresh matching A answer through PoxUI DNS. Browsers using their own encrypted DNS may bypass that observation. Idle means no current search, not necessarily no traffic.
+
+Without VLESS, two direct failures only trigger a limited search if two other sites in distinct IPv4 /24 networks outside the target subnet succeeded directly in the last minute. An explicit Geneva group falls back to blocking when neither a verified strategy nor a VPN is available. The first unruled connection can fail before detection.
+
 ## 5. Configure DNS and interception
 
-In **Settings → DNS**, add up to 64 local IPv4 records. Enter `printer.home.test` or `*.home.test` and a unicast address such as `192.0.2.10`, then **Apply**. Editing these records requires the panel token even on trusted networks. Exact names win, then the longest matching wildcard. A wildcard covers all descendants, not the suffix itself. Names must be unique after case and IDNA normalization. Local records are excluded from Geneva diagnostics.
+In **Settings → DNS**, add up to 64 local IPv4 records. Enter `printer.home.test` or `*.home.test` and a unicast address such as `192.0.2.10`, then **Apply**. Editing these records requires primary LAN access or a token. Exact names win, then the longest matching wildcard. A wildcard covers all descendants, not the suffix itself. Names must be unique after case and IDNA normalization. Local records are excluded from Geneva diagnostics.
 
 Under **Settings**, configure:
 

@@ -16,11 +16,25 @@ const (
 	MicroGeoMaxDomainBytes = 256 << 10
 )
 
-// MicroGeo pins optional local snapshots by SHA-256. A missing digest disables
-// that source; applying a replacement digest is the only refresh operation.
+// MicroGeo pins the exact inputs used for routing. An absent mode keeps
+// existing imports manual, but allows discovery for an unconfigured source.
 type MicroGeo struct {
-	Site string `yaml:"site,omitempty" json:"site,omitempty"`
-	IP   string `yaml:"ip,omitempty" json:"ip,omitempty"`
+	Site     string `yaml:"site,omitempty" json:"site,omitempty"`
+	IP       string `yaml:"ip,omitempty" json:"ip,omitempty"`
+	SiteMode string `yaml:"site_mode,omitempty" json:"site_mode,omitempty"`
+	IPMode   string `yaml:"ip_mode,omitempty" json:"ip_mode,omitempty"`
+}
+
+// Source returns the applied digest and whether the daemon may replace it.
+func (m *MicroGeo) Source(kind string) (string, bool) {
+	if m == nil {
+		return "", true
+	}
+	digest, mode := m.Site, m.SiteMode
+	if kind == "ip" {
+		digest, mode = m.IP, m.IPMode
+	}
+	return digest, mode == "auto" || (mode == "" && digest == "")
 }
 
 // ValidMicroGeoDigest accepts only lowercase SHA-256, never an arbitrary path.
@@ -31,11 +45,16 @@ func (c *Config) validateMicroGeo() error {
 	if c.MicroGeo != nil {
 		input = *c.MicroGeo
 	}
-	if input.Site != "" && !ValidMicroGeoDigest(input.Site) {
-		return fmt.Errorf("micro_geo.site: expected a lowercase SHA-256 digest")
-	}
-	if input.IP != "" && !ValidMicroGeoDigest(input.IP) {
-		return fmt.Errorf("micro_geo.ip: expected a lowercase SHA-256 digest")
+	for _, src := range []struct{ kind, digest, mode string }{{"site", input.Site, input.SiteMode}, {"ip", input.IP, input.IPMode}} {
+		if src.digest != "" && !ValidMicroGeoDigest(src.digest) {
+			return fmt.Errorf("micro_geo.%s: expected a lowercase SHA-256 digest", src.kind)
+		}
+		if src.mode != "" && src.mode != "auto" && src.mode != "off" {
+			return fmt.Errorf("micro_geo.%s_mode: expected auto or off", src.kind)
+		}
+		if src.mode == "off" && src.digest != "" {
+			return fmt.Errorf("micro_geo.%s: remove the digest before disabling the source", src.kind)
+		}
 	}
 	siteSelections, ipSelections := 0, 0
 	for i, group := range c.Groups {

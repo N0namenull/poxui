@@ -17,9 +17,12 @@ type Policy struct {
 	Workers           int
 	Processes         int
 	Timeout, Cooldown time.Duration
-	Valid             func(Key) bool
+	Check             func(Key) SkipReason
 	VPN               vpnDial
 }
+
+func (p *Policy) Valid(k Key) bool { return p.Check(k) == Eligible }
+
 type Firewall interface {
 	PrepareGeneva() error
 	CheckGeneva() error
@@ -72,6 +75,8 @@ type Manager struct {
 	load                    pressure
 	rejected                uint64
 	decisions               Decisions
+	observed                uint64
+	skipped                 Skipped
 }
 
 func New(f Firewall, packets func(int) (uint64, error)) *Manager {
@@ -234,6 +239,16 @@ func (m *Manager) enqueue(k Key, now time.Time) {
 	m.queue = append(m.queue, k)
 	m.notify()
 }
+
+// Skip records connections that could not supply a key for Decide.
+func (m *Manager) Skip(reason SkipReason) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.policy != nil {
+		m.skipped.add(reason)
+	}
+}
+
 func (m *Manager) Decide(k Key, discover bool) Decision {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -247,7 +262,11 @@ func (m *Manager) Decide(k Key, discover bool) Decision {
 	}
 	now := time.Now()
 	r := m.entries[k]
-	valid := p.Valid(k)
+	reason := p.Check(k)
+	valid := reason == Eligible
+	if !valid {
+		m.skipped.add(reason)
+	}
 	if r != nil && r.blocked {
 		if !valid {
 			// A later DNS reply must not resurrect a revoked assignment.
@@ -278,6 +297,9 @@ func (m *Manager) Decide(k Key, discover bool) Decision {
 	}
 	if d.Path == "vpn" && p.VPN == nil {
 		d.Path = "block"
+	}
+	if d.Observe {
+		m.observed++
 	}
 	switch d.Path {
 	case "direct":

@@ -6,7 +6,7 @@ For packet interception and recovery diagrams, see [How traffic flows](network-f
 
 | Item | Purpose |
 | --- | --- |
-| Connection | One VLESS TCP link with no transport security, TLS or Reality |
+| Connection | One [VLESS link](user-guide.md#vless-connection) |
 | Group | Manual domain, IP/CIDR or UDP-port entries with a target |
 | Direct | Connect without the configured tunnel |
 | Block | Reject matching traffic |

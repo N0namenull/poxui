@@ -30,6 +30,7 @@ async function addLink() {
     const id = current?.id ?? 'vless-1'
     const name = linkName.value.trim() || preview.name || current?.name || id
     cfg.value.connections = [{ id, name, type: 'link', link, disabled: current?.disabled }]
+    message.success(`VLESS · ${preview.transport.toUpperCase()}${preview.tls ? ' · TLS' : ''}`)
     linkText.value = ''
     linkName.value = ''
   } catch (e) {

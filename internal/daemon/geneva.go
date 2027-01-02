@@ -37,31 +37,36 @@ func (d *Daemon) enableGeneva() {
 	local := d.cfg.DNS.LocalDNS()
 	policy := geneva.Policy{Processes: g.Processes.Or(2), Workers: g.Workers.Or(1), Timeout: time.Duration(g.TimeoutSeconds.Or(30)) * time.Second, Cooldown: time.Duration(g.CooldownMinutes.Or(60)) * time.Minute}
 	policy.FWMark = plan.FWMark
-	policy.Valid = func(k geneva.Key) bool {
+	policy.Check = func(k geneva.Key) geneva.SkipReason {
 		ip := k.Addr.Addr()
 		if generation != d.eng.Generation() || !ip.Is4() || !ip.IsGlobalUnicast() || ip.IsPrivate() || strings.EqualFold(k.Host, strings.TrimSuffix(server, ".")) {
-			return false
+			return geneva.Protected
 		}
 		// A local override invalidates even a still-fresh public answer from the previous policy.
 		if _, owned := local.Lookup(k.Host); owned {
-			return false
+			return geneva.Protected
 		}
 		for _, prefix := range plan.Bypass {
 			if prefix.Contains(ip) {
-				return false
+				return geneva.Protected
 			}
 		}
 		for _, prefix := range plan.ProtectedPrefixes {
 			if prefix.Contains(ip) {
-				return false
+				return geneva.Protected
 			}
 		}
+		hasFresh := d.observations.HasFreshAddress
 		if matcher != nil {
 			for range matcher.Tags(k.Host) {
-				return d.domains.HasFreshAddress(k.Host, ip)
+				hasFresh = d.domains.HasFreshAddress
+				break
 			}
 		}
-		return d.observations.HasFreshAddress(k.Host, ip)
+		if !hasFresh(k.Host, ip) {
+			return geneva.MissingDNS
+		}
+		return geneva.Eligible
 	}
 	if fallback != model.TargetBlock {
 		policy.VPN = func(ctx context.Context, k geneva.Key) (net.Conn, error) {

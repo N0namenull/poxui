@@ -55,6 +55,36 @@ func TestConfigValidationRejectsInvalidEngineProfiles(t *testing.T) {
 	}
 }
 
+// Exercise the link parser, Micro profile, compiler and actual transport constructors.
+func TestVLESSTransports(t *testing.T) {
+	s, d := newServer()
+	h := s.Handler()
+	const prefix = "vless://11111111-2222-3333-4444-555555555555@vpn.example.test:443?security=tls&type="
+	for query, want := range map[string]string{
+		"raw": "tcp", "tcp&headerType=http": "http",
+		"ws&host=edge.example&path=/private": "ws", "websocket": "ws",
+		"grpc&serviceName=private": "grpc", "h2": "http", "http": "http",
+		"httpupgrade&path=/private":          "httpupgrade",
+		"xhttp&mode=packet-up&path=/private": "xhttp", "splithttp&mode=stream-one": "xhttp",
+		"quic": "quic",
+	} {
+		t.Run(query, func(t *testing.T) {
+			link := prefix + query
+			w := do(t, h, "POST", "/api/links/parse", `{"link":"`+link+`"}`, s.Token, lan)
+			var preview struct{ Transport string }
+			if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &preview) != nil || preview.Transport != want ||
+				strings.Contains(w.Body.String(), "private") || strings.Contains(w.Body.String(), "11111111") {
+				t.Fatalf("unexpected preview: %d %s", w.Code, w.Body)
+			}
+			body := `{"connections":[{"id":"one","type":"link","link":"` + link + `"}]}`
+			w = do(t, h, "POST", "/api/config/validate", body, s.Token, lan)
+			if w.Code != 200 || d.applyCalls != 0 {
+				t.Fatalf("validate: %d %s", w.Code, w.Body)
+			}
+		})
+	}
+}
+
 func TestValidateVLESSDraftWithoutApplying(t *testing.T) {
 	s, d := newServer()
 	const body = `{"connections":[{"id":"one","type":"link","link":"vless://11111111-2222-3333-4444-555555555555@vpn.example.test:443?security=tls"}]}`

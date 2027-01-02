@@ -2,6 +2,8 @@ package daemon
 
 import (
 	"context"
+	"maps"
+	"net"
 	"net/netip"
 	"slices"
 	"time"
@@ -20,6 +22,34 @@ func (d *Daemon) NoTokenFrom() []netip.Prefix {
 	return nil
 }
 
+// PanelLAN resolves the current primary interface, never the editable Split
+// networks. Keep the host bits so the API can verify the socket destination.
+func (d *Daemon) PanelLAN() []netip.Prefix {
+	return PanelLANAddresses(d.live.Load())
+}
+
+func PanelLANAddresses(cfg *model.Config) []netip.Prefix {
+	if cfg == nil || cfg.API.RequireToken || len(cfg.API.NoTokenFrom) != 0 || cfg.LAN.Interface == cfg.LAN.WAN {
+		return nil
+	}
+	iface, err := net.InterfaceByName(cfg.LAN.Interface)
+	if err != nil || iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+		return nil
+	}
+	addrs, err := iface.Addrs()
+	if err != nil {
+		return nil
+	}
+	var lan []netip.Prefix
+	for _, addr := range addrs {
+		p, err := netip.ParsePrefix(addr.String())
+		if err == nil && p.Addr().IsPrivate() && p.Masked().Addr().IsPrivate() && p.Bits() > 0 {
+			lan = append(lan, p)
+		}
+	}
+	return lan
+}
+
 // Config returns a deep copy of the current configuration and its revision.
 func (d *Daemon) Config() *model.Config {
 	d.mu.Lock()
@@ -34,17 +64,18 @@ func (d *Daemon) Config() *model.Config {
 
 // Status summarizes daemon, engine, interception, and connection health for the API.
 type Status struct {
-	Geneva        geneva.Status `json:"geneva"`
-	Started       time.Time     `json:"started"`
-	Mode          string        `json:"mode"`
-	Sources       int           `json:"sources"`
-	Connections   int           `json:"connections"`
-	Groups        int           `json:"groups"`
-	Entries       int           `json:"entries"`
-	Clients       int           `json:"clients"`
-	OnlineDevices int           `json:"online_devices"`
-	DNS           string        `json:"dns"`
-	Firewall      bool          `json:"firewall"`
+	GeoUpdates    map[string]GeoUpdateStatus `json:"geo_updates,omitempty"`
+	Geneva        geneva.Status              `json:"geneva"`
+	Started       time.Time                  `json:"started"`
+	Mode          string                     `json:"mode"`
+	Sources       int                        `json:"sources"`
+	Connections   int                        `json:"connections"`
+	Groups        int                        `json:"groups"`
+	Entries       int                        `json:"entries"`
+	Clients       int                        `json:"clients"`
+	OnlineDevices int                        `json:"online_devices"`
+	DNS           string                     `json:"dns"`
+	Firewall      bool                       `json:"firewall"`
 	// OpenWrtScope is active when the scope firewall and both listeners are
 	// ready, guarded when only the fenced plan with ordinary rules is healthy,
 	// and unavailable for any other configured state. An empty value means the
@@ -68,6 +99,7 @@ func (d *Daemon) Status(ctx context.Context) Status {
 	defer d.mu.Unlock()
 	st := Status{Started: d.started, Restored: d.restored, OnlineDevices: len(d.neighbors.Unique)}
 	st.Geneva = d.geneva.Status()
+	st.GeoUpdates = maps.Clone(d.geoUpdates)
 	if d.cfg == nil {
 		return st
 	}

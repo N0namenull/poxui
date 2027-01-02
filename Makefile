@@ -1,6 +1,5 @@
-# Single production build: VLESS over TCP with optional TLS or Reality. The
-# with_utls tag keeps the UTLS fingerprint transport; ui embeds the panel.
-TAGS ?= with_utls
+# Register the VLESS client transports, not the full sing-box protocol suite.
+TAGS ?= with_utls,with_xhttp,with_quic
 UI_TAGS := $(TAGS),ui,geneva_bundle
 LDFLAGS := -s -w -buildid=
 ifneq ($(RELEASE_VERSION),)

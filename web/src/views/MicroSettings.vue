@@ -3,13 +3,27 @@ import { computed, reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, NInput, NInputNumber, NSelect, NSwitch, useMessage } from 'naive-ui'
 import { api } from '../api'
-import { disableGeoSource } from '../geoDraft'
+import { disableGeoSource, enableAutoGeo, geoDigest, geoMode, geoSources, importGeo, type GeoSource } from '../geoDraft'
+import SplitSetup from '../components/SplitSetup.vue'
 import { store, genevaConflict, selectableConnections } from '../store'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const message = useMessage()
 const cfg = computed(() => store.state.config!)
 const geoUploading = reactive({ site: false, ip: false })
+const geoUpdate = (source: GeoSource) => store.state.status?.geo_updates?.[source]
+const digestFor = (source: GeoSource) => geoDigest(cfg.value, source, store.state.status)
+function geoState(source: GeoSource) {
+  const mode = geoMode(cfg.value, source)
+  if (mode === 'off') return t('conn.off')
+  if (mode === 'manual') return t('settings.geoManual')
+  const update = geoUpdate(source)
+  if (!update) return t('settings.geoAuto')
+  if (update.checking) return t('settings.geoChecking')
+  const time = new Date(update.next).toLocaleString(locale.value, { dateStyle: 'short', timeStyle: 'short' })
+  if (update.failed) return t(digestFor(source) ? 'settings.geoRetry' : 'settings.geoUnavailable', { time })
+  return t('settings.geoNext', { time })
+}
 // The DNS tunnel route selects a routing connection; direct/block are not
 // eligible here (the model rejects them).
 const dnsConnectionOptions = computed(() => selectableConnections(cfg.value.dns.connection))
@@ -82,8 +96,7 @@ async function importGeoSnapshot(source: 'site' | 'ip', event: Event) {
   try {
     const { digest } = await api.uploadGeoSnapshot(source, file)
     if (cfg.value !== draft) return
-    draft.micro_geo ??= {}
-    draft.micro_geo[source] = digest
+    importGeo(draft, source, digest)
     message.success(t('settings.geoImported'))
   } catch (error) {
     message.error(String(error))
@@ -102,21 +115,30 @@ function disableGeo(source: 'site' | 'ip') {
 <template>
   <div class="page">
     <h1>{{ t('nav.settings') }}</h1>
+    <section v-if="!cfg.api.no_token_from?.length" class="block">
+      <div class="row">
+        <label>{{ t('settings.requireToken') }}</label>
+        <NSwitch :value="!!cfg.api.require_token" @update:value="(v: boolean) => cfg.api.require_token = v" />
+      </div>
+      <p class="hint">{{ t('settings.tokenHint') }}</p>
+    </section>
 
     <section class="block">
       <h2>{{ t('settings.geoTitle') }}</h2>
       <p class="hint">{{ t('settings.geoHint') }}</p>
-      <div class="row">
-        <label for="geosite-upload">{{ t('settings.geoSite') }}</label>
-        <span v-if="cfg.micro_geo?.site" class="digest">{{ cfg.micro_geo.site }}</span>
-        <input id="geosite-upload" type="file" :disabled="geoUploading.site" @change="importGeoSnapshot('site', $event)" />
-        <NButton v-if="cfg.micro_geo?.site" :disabled="geoUploading.site" @click="disableGeo('site')">{{ t('settings.geoDisable') }}</NButton>
-      </div>
-      <div class="row">
-        <label for="geoip-upload">{{ t('settings.geoIP') }}</label>
-        <span v-if="cfg.micro_geo?.ip" class="digest">{{ cfg.micro_geo.ip }}</span>
-        <input id="geoip-upload" type="file" :disabled="geoUploading.ip" @change="importGeoSnapshot('ip', $event)" />
-        <NButton v-if="cfg.micro_geo?.ip" :disabled="geoUploading.ip" @click="disableGeo('ip')">{{ t('settings.geoDisable') }}</NButton>
+      <div v-for="source in geoSources" :key="source" class="catalog">
+        <div class="row">
+          <strong>{{ source === 'site' ? 'GeoSite · V2Fly' : 'GeoIP · ip-location-db' }}</strong>
+          <NButton v-if="geoMode(cfg, source) !== 'auto'" size="small" :disabled="geoUploading[source]" @click="enableAutoGeo(cfg, source)">{{ t('settings.geoEnable') }}</NButton>
+          <NButton v-if="geoMode(cfg, source) !== 'off'" size="small" :disabled="geoUploading[source]" @click="disableGeo(source)">{{ t('settings.geoDisable') }}</NButton>
+        </div>
+        <p :class="geoUpdate(source)?.failed && geoMode(cfg, source) === 'auto' ? 'warning' : 'hint'">{{ geoState(source) }}</p>
+        <details>
+          <summary>{{ t('settings.geoAdvanced') }}</summary>
+          <div v-if="digestFor(source)" class="digest">SHA-256: {{ digestFor(source) }}</div>
+          <label :for="`geo-${source}`">{{ t(source === 'site' ? 'settings.geoSite' : 'settings.geoIP') }}</label>
+          <input :id="`geo-${source}`" type="file" :disabled="geoUploading[source]" @change="importGeoSnapshot(source, $event)" />
+        </details>
       </div>
     </section>
 
@@ -185,6 +207,7 @@ function disableGeo(source: 'site' | 'ip') {
     <section class="block">
       <h2>{{ t('settings.genevaTitle') }}</h2>
       <p class="hint">{{ t('settings.genevaHint') }}</p>
+      <SplitSetup v-if="geneva?.enabled" />
       <div class="row">
         <label>{{ t('settings.genevaEnabled') }}</label>
         <NSwitch :disabled="genevaConflict()" :value="geneva?.enabled ?? false" @update:value="setGenevaEnabled">
@@ -241,7 +264,14 @@ h2{font-size:16px;margin-bottom:10px}
   .dns-record{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin:12px 0}
   .dns-record .n-button{grid-column:2;grid-row:1/3}
 }
-.digest{font:12px monospace;overflow-wrap:anywhere;flex:1}
+.catalog{border-top:1px solid var(--line);padding:6px 0 12px}
+.catalog .row{flex-wrap:wrap}
+.catalog strong{margin-right:auto}
+.catalog p,.catalog details{font-size:13px;margin:6px 0}
+.catalog input{display:block;max-width:100%;margin-top:5px}
+.catalog summary{color:var(--accent);cursor:pointer}
+.warning{color:var(--warn)}
+.digest{font:12px monospace;overflow-wrap:anywhere;margin:8px 0}
 .hint{color:var(--muted)}
 .row :deep(.n-input),.row :deep(.n-select){flex:1;min-width:0}
 </style>

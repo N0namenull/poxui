@@ -33,6 +33,9 @@ func TestGenevaAdmission(t *testing.T) {
 			t.Fatal(ip, got)
 		}
 	}
+	if st := d.geneva.Status(); st.Observed != 1 || st.Skipped.DNS != 1 || st.Skipped.Protected != 4 {
+		t.Fatalf("unexpected admission counts without VPN: observed %d, skipped %+v", st.Observed, st.Skipped)
+	}
 	next := cfg.Clone()
 	next.Groups = []model.Group{{Target: model.TargetVPNOnly, Name: "force", Entries: []string{"example.test"}}}
 	if sameRouting(cfg, next, d.plan, d.plan) {

@@ -14,7 +14,7 @@ A participating LAN client sends traffic to its original destination. Owned ipta
 - Forwarded UDP/443 is rejected for participating clients so QUIC can fall back to TCP.
 - Full tunnel selects VLESS directly; Split evaluates groups; Off excludes the client from tunnel routing.
 
-The VLESS engine opens one outbound TCP connection to the configured server. TLS and Reality settings come only from the validated VLESS link. Direct traffic never silently substitutes for a failed tunnel unless a separate DNS direct fallback explicitly concerns DNS.
+The VLESS engine uses the transport and security settings of the validated link. QUIC as a tunnel transport does not enable QUIC for intercepted clients. A failed tunnel never silently switches to Direct. Explicit DNS fallback applies only to DNS.
 
 ## Name and address selection
 

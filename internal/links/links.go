@@ -190,7 +190,7 @@ func requiredTLSOptions(q url.Values, defaultSNI string, legacyNoTLS bool) (map[
 	return t, nil
 }
 
-// transport maps ws, grpc, http/h2, and httpupgrade; tcp/raw needs no transport.
+// transport maps share-link aliases to client transports; plain TCP needs none.
 func transport(q url.Values) (map[string]any, error) {
 	kind := strings.ToLower(q.Get("type"))
 	if kind == "" {
@@ -257,6 +257,20 @@ func transport(q url.Values) (map[string]any, error) {
 			t["path"] = path
 		}
 		return t, nil
+	case "quic":
+		// The engine supports TLS QUIC, not Xray's extra obfuscation layer.
+		if !strings.EqualFold(q.Get("security"), "tls") {
+			return nil, fmt.Errorf("quic: security=tls is required")
+		}
+		for _, field := range []string{"quicSecurity", "headerType"} {
+			if v := q.Get(field); v != "" && !strings.EqualFold(v, "none") {
+				return nil, fmt.Errorf("quic: unsupported %s", field)
+			}
+		}
+		if q.Get("key") != "" || q.Get("quicKey") != "" {
+			return nil, fmt.Errorf("quic: extra keys are not supported")
+		}
+		return map[string]any{"type": "quic"}, nil
 	case "xhttp", "splithttp":
 		return xhttpTransport(q)
 	default:

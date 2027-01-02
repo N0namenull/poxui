@@ -29,14 +29,31 @@ func RestrictPanelAccess(ctx context.Context) context.Context {
 	return context.WithValue(ctx, restrictedKey{}, true)
 }
 
+type primaryLANKey struct{}
+
+// WithPrimaryLANAccess permits normal panel operations, but not changing
+// which interface or credentials grant that access.
+func WithPrimaryLANAccess(ctx context.Context) context.Context {
+	return context.WithValue(ctx, primaryLANKey{}, true)
+}
+
 // CheckPanelAccess compares restricted edits with the configuration they
 // replace. Call it under the same lock as the configuration commit.
 func CheckPanelAccess(ctx context.Context, current, next *model.Config) error {
-	if ctx.Value(restrictedKey{}) == nil {
+	primary := ctx.Value(primaryLANKey{}) != nil
+	if !primary && ctx.Value(restrictedKey{}) == nil {
 		return nil
 	}
-	if current == nil || !reflect.DeepEqual(current.API, next.API) ||
-		!slices.Equal(current.DNS.Records, next.DNS.Records) ||
+	if current == nil || !reflect.DeepEqual(current.API, next.API) || !reflect.DeepEqual(current.LAN, next.LAN) {
+		return ErrPanelAccess
+	}
+	if primary {
+		if current.API.RequireToken || len(current.API.NoTokenFrom) != 0 {
+			return ErrPanelAccess
+		}
+		return nil
+	}
+	if !slices.Equal(current.DNS.Records, next.DNS.Records) ||
 		dnsClientIPNeedsToken(current.DNS, next.DNS) || !dnsDestinationsApproved(current, next) {
 		return ErrPanelAccess
 	}

@@ -58,6 +58,15 @@ func TestSnapshotSelectionsAndCorruption(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if tags, err := Catalog(t.Context(), path, "site", site); err != nil || !slices.Equal(tags.Values, []string{"sample"}) {
+		t.Fatalf("staged tags: %v, %v", tags, err)
+	}
+	if codes, err := Catalog(t.Context(), path, "ip", ip); err != nil || !slices.Equal(codes.Values, []string{"US"}) || codes.Prefixes["US"] != 1 || codes.Limit != model.MicroGeoMaxRules {
+		t.Fatalf("staged countries: %v, %v", codes, err)
+	}
+	if _, err := Catalog(t.Context(), path, "ip", site); !errors.Is(err, ErrSnapshot) {
+		t.Fatalf("wrong snapshot kind: %v", err)
+	}
 	cfg := &model.Config{MicroGeo: &model.MicroGeo{Site: site, IP: ip}, Groups: []model.Group{
 		{GeoSiteTags: []string{"sample"}},
 		{Countries: []string{"US"}},

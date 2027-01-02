@@ -39,7 +39,9 @@ The synthetic selections used one rule per enabled source for the small case and
 - Device and network policies across multiple IPv4 ingress interfaces: split routing, full tunneling, direct access, and per-device overrides identified by MAC address.
 - Domain, IP/CIDR, and UDP destination port (TPROXY) groups with configurable priority within each routing phase. Global block groups run first.
 - Domain detection from TLS SNI or HTTP Host, with a bounded IPv4 DNS-answer cache as a fallback when the connection has no readable hostname.
-- One VLESS connection over TCP, with plain, TLS, or Reality transport. Other protocols, subscriptions, and failover are not part of the supported build. [Memory requirements](docs/en/getting-started.md#memory-requirements)
+- One VLESS link: TCP/RAW, WebSocket, gRPC, HTTP/H2, HTTPUpgrade, XHTTP/SplitHTTP or QUIC with TLS. Other protocols, subscriptions and failover remain unavailable. [Memory requirements](docs/en/getting-started.md#memory-requirements)
+- Select YouTube, Telegram and AI services in **Rules**. PoxUI automatically downloads GeoSite categories and GeoIP countries and checks for updates daily. Search them in separate groups.
+- **Access change:** by default, devices on the primary private LAN can read credentials and change routing without signing in. Set `api.require_token: true` before upgrading on a shared LAN. [Access policy](docs/en/user-guide.md#access-the-panel)
 - A UDP/TCP DNS frontend, DoH/DoT upstreams, selectable DNS routing, and DNS block groups.
 - YAML configuration, a shared draft/Apply workflow, and a previous-configuration backup.
 - Dark/light themes and a minimal web panel with status, the connection, routing groups, clients, and basic settings.
@@ -93,7 +95,7 @@ make build               # Host binary with the embedded UI
 make build-router        # Linux x86-64, x86/SSE2, ARMv5, ARM64, and both MIPS byte orders
 ```
 
-The build embeds the VLESS-only engine and the minimal web panel. See the [connection guide](docs/en/user-guide.md#vless-connection) for plain TCP, TLS, and Reality links.
+The build embeds the VLESS-only engine and the web panel. See [supported link options](docs/en/user-guide.md#vless-connection).
 
 `build-router` runs the dedicated 128 MiB `memory` gate before producing binaries. Run `make memory` to inspect the report, or `make memory-regression-unit` for the contract tests. Docker absence, invalid evidence, or a gate failure blocks binary production; the gate is not silently skipped.
 

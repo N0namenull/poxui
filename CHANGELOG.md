@@ -1,5 +1,12 @@
 # Changelog
 
+## PoxUI 0.5.0
+
+- **Access change:** devices on the primary private LAN can read the VLESS link and change DNS and routing without a token by default. Set `api.require_token: true` before upgrading on a shared LAN. Changing panel access still requires a token.
+- Add VLESS transports including WebSocket, gRPC, HTTP, HTTPUpgrade, XHTTP and QUIC with TLS.
+- Select services in Rules and enable Split for the current subnet. Geneva now reports why connections were skipped.
+- Download GeoSite and IPv4 GeoIP catalogs automatically from GitHub and check daily. Existing imports stay pinned. Failed updates keep working rules. The panel flags countries exceeding the shared 4,096-prefix limit.
+
 ## PoxUI 0.4.0
 
 Adapted [AxUI 0.3.0 and its follow-up fixes](https://github.com/N0namenull/axui/commit/dcefae379eb1732385823e404ff9ecc6e813461a), including selected changes from [KeenProxy 1.3.0](https://github.com/ordo-systems/keen-proxy/releases/tag/v1.3.0).

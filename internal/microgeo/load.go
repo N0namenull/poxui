@@ -3,6 +3,7 @@ package microgeo
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/netip"
 	"slices"
 	"strings"
@@ -63,6 +64,48 @@ func Load(ctx context.Context, configPath string, cfg *model.Config) (*Rules, er
 		rules.Countries = prefixes
 	}
 	return rules, ctx.Err()
+}
+
+// Choices lets the panel show the same country budget enforced at Apply.
+type Choices struct {
+	Values   []string       `json:"values"`
+	Prefixes map[string]int `json:"prefixes,omitempty"`
+	Limit    int            `json:"limit,omitempty"`
+}
+
+// Catalog reads selection labels without retaining the database or expanding rules.
+func Catalog(ctx context.Context, configPath, kind, digest string) (*Choices, error) {
+	if kind != "site" && kind != "ip" {
+		return nil, ErrSnapshot
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	f, size, err := open(configPath, kind, digest)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if kind == "site" {
+		catalog, err := resourceexchange.ReadGeoSite(f, size)
+		if err != nil {
+			return nil, ErrSnapshot
+		}
+		return &Choices{Values: catalog.Tags()}, ctx.Err()
+	}
+	db, err := geoip.Open(f.Name())
+	if err != nil {
+		return nil, ErrSnapshot
+	}
+	defer db.Close()
+	counts, err := db.CountryCounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	values := make([]string, 0, len(counts))
+	values = slices.AppendSeq(values, maps.Keys(counts))
+	slices.Sort(values)
+	return &Choices{Values: values, Prefixes: counts, Limit: model.MicroGeoMaxRules}, nil
 }
 
 func siteRules(configPath, digest string, tags []string) (map[string]Domains, error) {

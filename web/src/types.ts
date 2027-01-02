@@ -158,6 +158,7 @@ export interface Config {
     token_file: string
     tls_cert_file?: string
     tls_key_file?: string
+    require_token?: boolean
     no_token_from?: string[]
   }
   lan: { interface: string; wan: string; additional_interfaces?: string[] }
@@ -172,7 +173,7 @@ export interface Config {
     reply_mark: number
   }
   geoip: GeoIPConfig
-  micro_geo?: { site?: string; ip?: string }
+  micro_geo?: { site?: string; ip?: string; site_mode?: 'auto' | 'off'; ip_mode?: 'auto' | 'off' }
   failover?: { url: string; interval: number; down_after: number; up_after: number }
   connections: Connection[] | null
   subscriptions?: Subscription[] | null
@@ -197,7 +198,8 @@ export interface Config {
 // Authentication and trusted-network policy for the requesting address.
 export interface Session {
   authed: boolean
-  trusted: boolean // Address matches api.no_token_from; no token required.
+  trusted: boolean
+  primary_lan?: boolean
   network?: string
   ip: string
 }
@@ -244,6 +246,8 @@ export interface GenevaStatus {
   retry_after_seconds: number
   child_rss_bytes: number
   decisions: { vpn: number; block: number; direct: number; geneva: number }
+  observed: number
+  skipped: { unsupported: number; name: number; dns: number; protected: number }
   rejected: number
   // Keys currently in each detection state.
   detection: { suspected: number; reachable: number; confirmed: number; probable: number; inconclusive: number }
@@ -253,6 +257,7 @@ export interface GenevaStatus {
 
 // Applied daemon state, runtime capabilities, and connection observations.
 export interface Status {
+  geo_updates?: Partial<Record<'site' | 'ip', { digest?: string; checking: boolean; failed: boolean; next: string }>>
   build?: BuildIdentity
   started: string
   mode: string
@@ -307,6 +312,7 @@ export interface LinkPreview {
   server: string
   port?: number
   tls?: boolean
+  transport: string
   addresses?: string[]
 }
 

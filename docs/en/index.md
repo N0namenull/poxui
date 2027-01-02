@@ -50,7 +50,7 @@ Route manual domain, CIDR and UDP-port entries through VLESS, Direct or Block.
 
 ### One lightweight connection
 
-One embedded VLESS connection over TCP, using no transport security, TLS or Reality. No external client is required.
+One embedded [VLESS connection](user-guide.md#vless-connection) with a choice of transports. No external client is required.
 </div>
 
 <div class="kp-card" markdown>

@@ -137,8 +137,10 @@ type API struct {
 	// Set both PEM file paths to serve the panel over TLS.
 	TLSCertFile string `yaml:"tls_cert_file,omitempty" json:"tls_cert_file,omitempty"`
 	TLSKeyFile  string `yaml:"tls_key_file,omitempty" json:"tls_key_file,omitempty"`
-	// NoTokenFrom permits dashboard access without a token from these CIDR ranges.
-	NoTokenFrom []string `yaml:"no_token_from,omitempty" json:"no_token_from,omitempty"`
+	// RequireToken disables automatic primary-LAN access. Explicit CIDRs
+	// replace automatic access and retain their restricted permissions.
+	RequireToken bool     `yaml:"require_token,omitempty" json:"require_token,omitempty"`
+	NoTokenFrom  []string `yaml:"no_token_from,omitempty" json:"no_token_from,omitempty"`
 }
 
 // NoTokenPrefixes parses API.NoTokenFrom, skipping invalid ranges that Validate rejects.

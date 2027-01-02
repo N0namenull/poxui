@@ -88,9 +88,11 @@ func TestMicroRoutes(t *testing.T) {
 		}
 	}
 	for name, body := range map[string]string{
-		"non-vless scheme": `{"link":"trojan://pw@tr.example.com:443#x"}`,
-		"ws transport":     `{"link":"vless://11111111-2222-3333-4444-555555555555@203.0.113.10:443?security=none&type=ws"}`,
-		"malformed":        `{"link":"not a link"}`,
+		"non-vless scheme":          `{"link":"trojan://pw@tr.example.com:443#x"}`,
+		"unknown transport":         `{"link":"vless://11111111-2222-3333-4444-555555555555@203.0.113.10:443?type=unknown"}`,
+		"quic without TLS":          `{"link":"vless://11111111-2222-3333-4444-555555555555@203.0.113.10:443?type=quic&security=none"}`,
+		"quic with unsupported key": `{"link":"vless://11111111-2222-3333-4444-555555555555@203.0.113.10:443?type=quic&security=tls&quicSecurity=aes-128-gcm&key=secret"}`,
+		"malformed":                 `{"link":"not a link"}`,
 	} {
 		t.Run("links parse rejects "+name, func(t *testing.T) {
 			w := do(t, h, http.MethodPost, "/api/links/parse", body, s.Token, lan)

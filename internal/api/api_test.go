@@ -29,10 +29,12 @@ type fakeDaemon struct {
 	stageErr   error
 	stageKind  string
 	stageBody  []byte
+	panelLAN   []netip.Prefix
 	journals   journal.Set
 }
 
 func (f *fakeDaemon) Journal(k journal.Kind) *journal.Journal { return f.journals[k] }
+func (f *fakeDaemon) PanelLAN() []netip.Prefix                { return f.panelLAN }
 func (f *fakeDaemon) NoTokenFrom() []netip.Prefix {
 	// Mirror Daemon.NoTokenFrom, which tolerates a missing startup snapshot.
 	if f.cfg == nil {

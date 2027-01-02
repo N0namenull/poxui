@@ -3,7 +3,7 @@ package model
 import "testing"
 
 // TestMicroValidateVariant pins the micro configuration contract: one standalone
-// VLESS TCP link plus bounded domain/IP rules pass; every excluded feature and
+// VLESS link plus bounded domain/IP rules pass; every excluded feature and
 // every memory-budget ceiling is rejected with a field path.
 func TestMicroValidateVariant(t *testing.T) {
 	valid := func() *Config {
@@ -52,9 +52,9 @@ func TestMicroValidateVariant(t *testing.T) {
 		{"non-VLESS link", func(c *Config) {
 			c.Connections[0].Link = "trojan://pw@203.0.113.10:443#x"
 		}, "connections[0]"},
-		{"disabled VLESS WebSocket", func(c *Config) {
+		{"disabled unsupported transport", func(c *Config) {
 			c.Connections[0].Disabled = true
-			c.Connections[0].Link = "vless://11111111-2222-3333-4444-555555555555@203.0.113.10:443?type=ws"
+			c.Connections[0].Link = "vless://11111111-2222-3333-4444-555555555555@203.0.113.10:443?type=unknown"
 		}, "connections[0]"},
 		{"raw singbox type", func(c *Config) { c.Connections[0].Type = ConnSingBox }, "connections[0]"},
 		{"detour", func(c *Config) { c.Connections[0].Detour = "x" }, "detour"},

@@ -6,6 +6,19 @@ import (
 	"testing"
 )
 
+func TestGeoSourceModes(t *testing.T) {
+	for _, cfg := range []MicroGeo{
+		{SiteMode: "off", Site: strings.Repeat("a", 64)},
+		{IPMode: "off", IP: strings.Repeat("b", 64)},
+		{IPMode: "unknown"},
+	} {
+		c := Config{MicroGeo: &cfg}
+		if err := c.validateMicroGeo(); err == nil {
+			t.Errorf("accepted conflicting source mode: %+v", cfg)
+		}
+	}
+}
+
 func TestMicroGeoDraftSelectors(t *testing.T) {
 	digest := strings.Repeat("a", 64)
 	base := &Config{}

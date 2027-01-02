@@ -14,7 +14,7 @@ PoxUI Micro is an experimental routing application for Keenetic/Netcraze routers
 
 ## The core idea
 
-Micro supports one VLESS link over TCP using no transport security, TLS or Reality. A **group** maps manual domain, IP/CIDR or UDP-port entries to that connection, Direct or Block. **Networks and clients** select Split, Full tunnel or Off. DNS has its own route and failure policy.
+Micro supports one [VLESS link](user-guide.md#vless-connection). **Rules** choose destinations by service, domain, IP/CIDR, UDP port or local Geo database. **Clients** selects Split, Full tunnel or Off for a network or device. DNS has its own route and failure policy.
 
 All routing settings share one draft. **Apply** validates and activates the complete configuration; **Discard** restores the last saved draft. The panel does not install releases, export diagnostic archives or provide routing journals.
 

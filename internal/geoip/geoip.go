@@ -161,6 +161,29 @@ func (db *DB) Prefixes(codes []string) (map[string][]netip.Prefix, error) {
 	return out, nil
 }
 
+// CountryCounts mirrors PrefixesBounded without retaining the networks.
+func (db *DB) CountryCounts(ctx context.Context) (map[string]int, error) {
+	if err := db.CheckTree(ctx); err != nil {
+		return nil, err
+	}
+	counts := make(map[string]int)
+	for res := range db.r.Networks() {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		var rec record
+		if err := res.Decode(&rec); err != nil {
+			return nil, err
+		}
+		cc := strings.ToUpper(rec.Country.ISOCode)
+		if len(cc) != 2 || cc[0]-'A' >= 26 || cc[1]-'A' >= 26 {
+			continue
+		}
+		counts[cc]++
+	}
+	return counts, nil
+}
+
 // PrefixesBounded collects selected countries' subnets, rejecting selections
 // with no matches or more than maxPrefixes total results.
 func (db *DB) PrefixesBounded(codes []string, maxPrefixes int) (map[string][]netip.Prefix, error) {

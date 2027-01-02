@@ -27,7 +27,10 @@ func Stage(ctx context.Context, configPath, kind string, src io.Reader) (string,
 	if configPath == "" || (kind != "site" && kind != "ip") {
 		return "", fmt.Errorf("%w: unavailable store or unknown kind", ErrSnapshot)
 	}
-	dir := snapshotDir(configPath, kind)
+	return stage(ctx, snapshotDir(configPath, kind), kind, src, "")
+}
+
+func stage(ctx context.Context, dir, kind string, src io.Reader, expected string) (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("%w: could not create store", ErrSnapshot)
 	}
@@ -49,6 +52,9 @@ func Stage(ctx context.Context, configPath, kind string, src io.Reader) (string,
 		return "", fmt.Errorf("%w: expected 1 byte to 8 MiB", ErrSnapshot)
 	}
 	digest := fmt.Sprintf("%x", h.Sum(nil))
+	if expected != "" && digest != expected {
+		return "", fmt.Errorf("%w: release digest mismatch", ErrSnapshot)
+	}
 	final := filepath.Join(dir, digest)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -56,8 +62,12 @@ func Stage(ctx context.Context, configPath, kind string, src io.Reader) (string,
 	}
 	count := 0
 	for _, entry := range entries {
-		if entry.Name() == digest && entry.Type().IsRegular() {
-			return digest, nil
+		if entry.Name() == digest {
+			// A downloaded copy also repairs a corrupt cache entry.
+			if expected == "" && entry.Type().IsRegular() {
+				return digest, nil
+			}
+			continue
 		}
 		if !entry.IsDir() && model.ValidMicroGeoDigest(entry.Name()) {
 			count++
@@ -88,6 +98,10 @@ func open(configPath, kind, digest string) (*os.File, int64, error) {
 	}
 	path := filepath.Join(snapshotDir(configPath, kind), digest)
 	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		path = filepath.Join(autoDir(configPath, kind), digest)
+		info, err = os.Lstat(path)
+	}
 	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || info.Size() > model.MicroGeoMaxSnapshotBytes {
 		return invalid()
 	}

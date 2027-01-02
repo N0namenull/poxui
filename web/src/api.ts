@@ -64,6 +64,8 @@ export const api = {
   // oneShotToken authorizes this write only; it never creates a session.
   saveConfig: (cfg: Config, oneShotToken?: string) => request<Config>('PUT', '/api/config', cfg, { oneShotToken }),
   validateConfig: (cfg: Config) => request<{ ok: boolean }>('POST', '/api/config/validate', cfg),
+  geoCatalog: (source: 'site' | 'ip', digest: string) =>
+    request<{ values: string[]; prefixes?: Record<string, number>; limit?: number }>('GET', `/api/geo/snapshots/${source}/${encodeURIComponent(digest)}`),
   uploadGeoSnapshot: async (source: 'site' | 'ip', file: File) => {
     const requestedIn = authSession
     const res = await fetch(`/api/geo/snapshots/${source}`, {
