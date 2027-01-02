@@ -30,6 +30,7 @@ type Firewall interface {
 }
 type record struct {
 	state         string
+	lastPath      string
 	slot          int
 	expires, used time.Time
 	blocked       bool
@@ -75,6 +76,8 @@ type Manager struct {
 	load                    pressure
 	rejected                uint64
 	decisions               Decisions
+	connected               uint64
+	dns                     dnsWindow
 	observed                uint64
 	skipped                 Skipped
 }
@@ -118,6 +121,7 @@ func (m *Manager) fenceLocked() {
 	}
 	m.policy = nil
 	m.entries = nil
+	m.dns = dnsWindow{}
 	m.health = health{}
 	m.load = pressure{}
 	m.ready = false
@@ -263,6 +267,7 @@ func (m *Manager) Decide(k Key, discover bool) Decision {
 	now := time.Now()
 	r := m.entries[k]
 	reason := p.Check(k)
+	m.dns.observe(now, reason)
 	valid := reason == Eligible
 	if !valid {
 		m.skipped.add(reason)
@@ -301,6 +306,10 @@ func (m *Manager) Decide(k Key, discover bool) Decision {
 	if d.Observe {
 		m.observed++
 	}
+	// A slot selection is tentative until the marked dial completes.
+	if r != nil && r.blocked && d.Path != "geneva" {
+		r.lastPath = d.Path
+	}
 	switch d.Path {
 	case "direct":
 		m.decisions.Direct++
@@ -313,11 +322,19 @@ func (m *Manager) Decide(k Key, discover bool) Decision {
 	}
 	return d
 }
-func (m *Manager) DialContext(ctx context.Context, k Key, index int) (net.Conn, error) {
+
+// DialContext accounts only client dials, never strategy verification probes.
+func (m *Manager) DialContext(ctx context.Context, k Key, d Decision) (net.Conn, error) {
 	m.mu.Lock()
 	r := m.entries[k]
+	if r == nil || d.Generation != m.generation {
+		m.mu.Unlock()
+		return nil, net.ErrClosed
+	}
+	index := d.Slot
 	s := m.slots[index]
-	if r == nil || r.slot != index || !m.ready || !s.alive() || !m.policy.Valid(k) || !r.expires.After(time.Now()) {
+	if r.slot != index || !m.ready || !s.alive() || !m.policy.Valid(k) || !r.expires.After(time.Now()) {
+		m.recordFallback(r)
 		m.mu.Unlock()
 		return nil, net.ErrClosed
 	}
@@ -326,18 +343,27 @@ func (m *Manager) DialContext(ctx context.Context, k Key, index int) (net.Conn, 
 	defer s.dialing.Done()
 	c, err := s.dial(ctx, k, index)
 	m.mu.Lock()
-	if err != nil {
-		if m.entries[k] == r {
+	if err == nil && m.entries[k] == r && r.slot == index && m.ready && s.alive() && m.slots[index] == s && r.expires.After(time.Now()) && m.policy.Valid(k) {
+		flow := m.attachClient(k, r, s, c)
+		m.mu.Unlock()
+		return flow, nil
+	}
+	if m.entries[k] == r {
+		m.recordFallback(r)
+		if err != nil {
 			r.slot = -1
 		}
-		m.mu.Unlock()
-		return nil, err
 	}
-	if m.entries[k] != r || r.slot != index || !m.ready || !s.alive() || m.slots[index] != s || !r.expires.After(time.Now()) || !m.policy.Valid(k) {
-		m.mu.Unlock()
+	m.mu.Unlock()
+	if err == nil {
 		c.Close()
-		return nil, net.ErrClosed
+		err = net.ErrClosed
 	}
+	return nil, err
+}
+
+// attachClient runs under mu after revalidating the slot and DNS binding.
+func (m *Manager) attachClient(k Key, r *record, s *slot, c net.Conn) *markedConn {
 	flow := &markedConn{Conn: c}
 	flow.release = func(failed bool) {
 		m.mu.Lock()
@@ -349,7 +375,16 @@ func (m *Manager) DialContext(ctx context.Context, k Key, index int) (net.Conn, 
 		}
 	}
 	s.flows[flow] = struct{}{}
+	m.connected++
+	r.lastPath = "geneva"
 	s.last = time.Now()
-	m.mu.Unlock()
-	return flow, nil
+	return flow
+}
+
+// The engine uses the configured fallback on every rejected marked dial.
+func (m *Manager) recordFallback(r *record) {
+	r.lastPath = "vpn"
+	if m.policy.VPN == nil {
+		r.lastPath = "block"
+	}
 }

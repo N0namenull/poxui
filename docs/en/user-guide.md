@@ -49,7 +49,7 @@ Domain matching uses TLS SNI/HTTP Host where available. Without a readable name,
 
 **Clients** determines which devices use the destinations in **Rules**. With no networks configured, use **Enable Split** for the detected primary IPv4 LAN or add a subnet manually. Review the subnet before applying.
 
-- **Split:** evaluate groups, then use direct routing or Geneva discovery if enabled.
+- **Split:** evaluate groups, then use direct routing or Geneva discovery if enabled. With Geneva enabled, discovery covers Split traffic after explicit rules even with no groups.
 - **Full tunnel:** send participating TCP and UDP through VLESS without Split groups.
 - **Off:** do not route the client through VLESS.
 
@@ -59,7 +59,11 @@ On a single LAN, a MAC-only **Off** override covers additional IPv4 addresses le
 
 ### Geneva without a VPN
 
-Check **Overview** for interception, sources and skipped connections. Discovery requires Split traffic without an explicit rule, IPv4 TCP port 80 or 443, readable HTTP Host or TLS SNI and a fresh matching A answer through PoxUI DNS. Browsers using their own encrypted DNS may bypass that observation. Idle means no current search, not necessarily no traffic.
+Check **Overview** for interception, sources and skipped connections. Discovery requires Split traffic without an explicit rule, IPv4 TCP port 80 or 443, readable HTTP Host or TLS SNI and a fresh matching A answer through PoxUI DNS. Browsers using their own encrypted DNS may bypass that observation.
+
+The five-minute DNS miss rate counts connections without a fresh matching A answer among those eligible for a DNS check. Hidden names, unsupported protocols and protected destinations do not count. A miss can result from client caching and does not prove blocking. With no checks there is no percentage.
+
+The Geneva client connection counter counts established TCP connections since service start, not probes or strategy selections. A slot can be ready before a client returns to the site.
 
 Without VLESS, two direct failures only trigger a limited search if two other sites in distinct IPv4 /24 networks outside the target subnet succeeded directly in the last minute. An explicit Geneva group falls back to blocking when neither a verified strategy nor a VPN is available. The first unruled connection can fail before detection.
 

@@ -272,6 +272,7 @@ func (m *Manager) execute(job context.Context, p *session, c *runtimeCLI, lane i
 	}
 	now = time.Now()
 	r.state = result
+	r.lastPath = ""
 	r.used = now
 	r.slot = -1
 	r.expires = now.Add(5 * time.Minute)

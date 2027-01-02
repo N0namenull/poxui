@@ -1,6 +1,10 @@
 package geneva
 
-import "time"
+import (
+	"cmp"
+	"slices"
+	"time"
+)
 
 // SkipReason identifies where a connection failed admission, without logging destinations.
 type SkipReason uint8
@@ -49,6 +53,14 @@ type JobStatus struct {
 func (m *Manager) SetHistoryPath(path string)     { m.history.init(path) }
 func (m *Manager) RemoveStrategy(id string) error { return m.history.remove(id) }
 
+// RouteStatus exposes only live detection results, not IPs or browsing history.
+type RouteStatus struct {
+	Host  string `json:"host"`
+	Port  uint16 `json:"port"`
+	State string `json:"state"`
+	Path  string `json:"path"`
+}
+
 type Status struct {
 	Processes  int            `json:"processes"`
 	Capacity   int            `json:"effective_processes"`
@@ -66,6 +78,9 @@ type Status struct {
 	Remaining  int            `json:"remaining_seconds"`
 	RSS        uint64         `json:"child_rss_bytes"`
 	Decisions  Decisions      `json:"decisions"`
+	Connected  uint64         `json:"connected"`
+	DNSWindow  DNSCounts      `json:"dns_window"`
+	Routes     []RouteStatus  `json:"routes"`
 	Observed   uint64         `json:"observed"`
 	Skipped    Skipped        `json:"skipped"`
 	Rejected   uint64         `json:"rejected"`
@@ -73,7 +88,11 @@ type Status struct {
 }
 
 func EmptyStatus() Status {
-	return Status{State: "disabled", Reason: "none", Processes: 2, Workers: 1, Jobs: []JobStatus{}, Strategies: []StrategyStat{}, Detection: map[string]int{confirmed: 0, suspected: 0, probable: 0, inconclusive: 0, reachable: 0}}
+	return Status{
+		State: "disabled", Reason: "none", Processes: 2, Workers: 1,
+		Jobs: []JobStatus{}, Strategies: []StrategyStat{}, Routes: []RouteStatus{},
+		Detection: map[string]int{confirmed: 0, suspected: 0, probable: 0, inconclusive: 0, reachable: 0},
+	}
 }
 func seconds(until, now time.Time) int {
 	return max(0, int((until.Sub(now)+time.Second-1)/time.Second))
@@ -117,14 +136,19 @@ func (m *Manager) Status() Status {
 	}
 	st.RSS = m.load.last.Children
 	st.Decisions = m.decisions
+	st.Connected = m.connected
+	st.DNSWindow = m.dns.counts(now)
 	st.Observed = m.observed
 	st.Skipped = m.skipped
 	st.Queued = len(m.queue)
 	st.Rejected = m.rejected
 	st.Retry = seconds(m.hold, now)
-	for _, r := range m.entries {
+	for k, r := range m.entries {
 		if r.expires.IsZero() || r.expires.After(now) {
 			st.Detection[r.state]++
+			if r.state == confirmed || r.state == probable {
+				st.Routes = append(st.Routes, RouteStatus{k.Host, k.Addr.Port(), r.state, r.lastPath})
+			}
 		}
 		if r.blocked && r.slot < 0 {
 			delay := seconds(r.expires, now)
@@ -133,6 +157,12 @@ func (m *Manager) Status() Status {
 			}
 		}
 	}
+	// Multiple addresses can give the same visible result for a domain.
+	slices.SortFunc(st.Routes, func(a, b RouteStatus) int {
+		return cmp.Or(cmp.Compare(a.Host, b.Host), cmp.Compare(a.Port, b.Port),
+			cmp.Compare(a.State, b.State), cmp.Compare(a.Path, b.Path))
+	})
+	st.Routes = slices.Compact(st.Routes)
 	for _, s := range m.slots {
 		if s.alive() {
 			st.Slots++

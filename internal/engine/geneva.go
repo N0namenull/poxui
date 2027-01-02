@@ -18,7 +18,7 @@ import (
 type GenevaRouter interface {
 	Decide(geneva.Key, bool) geneva.Decision
 	Skip(geneva.SkipReason)
-	DialContext(context.Context, geneva.Key, int) (net.Conn, error)
+	DialContext(context.Context, geneva.Key, geneva.Decision) (net.Conn, error)
 	Observe(context.Context, geneva.Key, uint64, net.Conn, error) net.Conn
 }
 type genevaKey struct{}
@@ -105,7 +105,7 @@ func (g *genevaOutbound) DialContext(ctx context.Context, network string, dst M.
 		}
 		return c, err
 	case "geneva":
-		if c, err := g.manager.DialContext(ctx, k, d.Slot); err == nil {
+		if c, err := g.manager.DialContext(ctx, k, d); err == nil {
 			return c, nil
 		}
 	}

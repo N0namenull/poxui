@@ -1,5 +1,9 @@
 # Changelog
 
+## PoxUI 0.5.6
+
+- Geneva monitoring now shows the five-minute DNS miss rate, established client connections separately from strategy checks, and current confirmed or probable restrictions with the last route selected. Idle searches with active slots display as running.
+
 ## PoxUI 0.5.5
 
 - Fix bootstrap firewall validation when Geneva is enabled. The installer checks the main DNS and routing rules separately from Geneva and reports `iptables-restore` errors.

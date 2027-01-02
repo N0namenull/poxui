@@ -227,6 +227,18 @@ export interface GenevaStrategy {
   rating: number
 }
 
+// One verified or probable route currently available for a host:port.
+// state tells apart a route proven by a successful probe ('confirmed') from a
+// route chosen by a short search ('probable'). path is the route in use: the
+// Geneva slot, the VPN peer, the direct path, 'block', or '' while no route is
+// selected yet. An empty list means no route is verified.
+export interface GenevaRoute {
+  host: string
+  port: number
+  state: 'confirmed' | 'probable'
+  path: 'geneva' | 'direct' | 'vpn' | 'block' | ''
+}
+
 // Geneva runtime state reported by the daemon (absent in older builds).
 export interface GenevaStatus {
   state: 'disabled' | 'unavailable' | 'idle' | 'checking' | 'searching' | 'paused' | 'cooldown'
@@ -238,6 +250,9 @@ export interface GenevaStatus {
   effective_workers: number
   active_searches: number
   jobs: { host: string; port: number; state: 'checking' | 'searching'; workers: number }[]
+  // Active confirmed and probable routes, newest first; the first entry is the
+  // last route the client selected after detection, fallback included.
+  routes: GenevaRoute[]
   // Confirmed reuse from a live slot or saved history.
   reused: number
   strategies: GenevaStrategy[]
@@ -253,6 +268,14 @@ export interface GenevaStatus {
   detection: { suspected: number; reachable: number; confirmed: number; probable: number; inconclusive: number }
   // Time left for the current diagnostic or search, while one runs.
   remaining_seconds?: number
+  // Cumulative successful client TCP connections that reached the site
+  // through Geneva. Not a check count and not an HTTP success count.
+  connected?: number
+  // Samples of the rolling 300 s window that checked admission: connections
+  // that were eligible plus connections skipped for a missing DNS answer.
+  // checked counts the whole window, missing only those without a DNS answer.
+  // Absent on daemons without the window.
+  dns_window?: { checked: number; missing: number }
 }
 
 // Applied daemon state, runtime capabilities, and connection observations.

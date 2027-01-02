@@ -7,7 +7,7 @@ import { store } from '../store'
 import { api, ApiError } from '../api'
 import { useStats } from '../useStats'
 import { mbit } from '../format'
-import type { GenevaStatus } from '../types'
+import type { GenevaRoute, GenevaStatus } from '../types'
 
 const { t } = useI18n()
 const message = useMessage()
@@ -17,6 +17,9 @@ const applied = store.applied
 const hasVPN = computed(() => applied.value?.connections?.some(c => !c.disabled))
 const hasSplit = computed(() => applied.value?.networks?.some(n => n.mode === 'split') ||
   applied.value?.clients?.some(c => c.mode === 'split'))
+const genevaOn = computed(() => applied.value?.geneva?.enabled === true)
+// Running needs a live slot: idle alone says nothing until a search owns one.
+const running = computed(() => genevaOn.value && geneva.value?.state === 'idle' && (geneva.value?.active_slots ?? 0) > 0)
 // Micro keeps a bounded live series only; no host history.
 const { snap } = useStats(3000, false)
 
@@ -68,6 +71,24 @@ function reasonLabel(r: GenevaStatus['reason']): string {
 }
 function rss(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MiB`
+}
+const ROUTE_PATH_KEYS: Record<GenevaRoute['path'], string> = {
+  geneva: 'monitor.genevaDecisionsGeneva',
+  direct: 'monitor.genevaDecisionsDirect',
+  vpn: 'monitor.genevaDecisionsVpn',
+  block: 'monitor.genevaDecisionsBlock',
+  '': 'monitor.genevaRoutePending',
+}
+function routePathLabel(path: GenevaRoute['path']): string {
+  return t(ROUTE_PATH_KEYS[path] ?? 'monitor.unknown')
+}
+// The window counts admission checks only, so an empty window has no share to
+// show; report the sample count instead.
+function dnsShare(): string {
+  const w = geneva.value?.dns_window
+  if (!w || !w.checked) return t('monitor.genevaDNSNoSamples')
+  return t('monitor.genevaDNSShare', { missing: w.missing, checked: w.checked,
+    percent: (100 * w.missing / w.checked).toFixed(1) })
 }
 
 const canPause = computed(() => geneva.value && !['disabled', 'paused'].includes(geneva.value.state) && geneva.value.reason !== 'platform')
@@ -172,12 +193,11 @@ async function control(action: 'pause' | 'resume') {
         <p v-else-if="!st.firewall" class="notice">{{ t('monitor.noFirewall') }}</p>
         <p v-else class="hint">{{ t('monitor.genevaIntro') }}</p>
         <p v-if="!hasVPN" class="hint">{{ t('monitor.noVPN') }}</p>
-        <p v-if="geneva.skipped?.dns" class="notice">{{ t('monitor.checkDNS') }}</p>
         <dl class="facts">
           <dt>{{ t('monitor.sources') }}</dt><dd>{{ st?.sources ?? 0 }}</dd>
           <template v-if="geneva.skipped">
             <dt>{{ t('monitor.observed') }}</dt><dd>{{ geneva.observed }}</dd>
-            <dt>{{ t('monitor.skippedDNS') }}</dt><dd>{{ geneva.skipped.dns }}</dd>
+            <dt>{{ t('monitor.skippedDNS') }}</dt><dd>{{ dnsShare() }}</dd>
             <dt>{{ t('monitor.skippedName') }}</dt><dd>{{ geneva.skipped.name }}</dd>
             <dt>{{ t('monitor.skippedProtocol') }}</dt><dd>{{ geneva.skipped.unsupported }}</dd>
             <dt>{{ t('monitor.skippedProtected') }}</dt><dd>{{ geneva.skipped.protected }}</dd>
@@ -185,7 +205,8 @@ async function control(action: 'pause' | 'resume') {
         </dl>
       </template>
       <dl class="facts">
-        <dt>{{ t('monitor.genevaState') }}</dt><dd>{{ stateLabel(geneva.state) }}</dd>
+        <dt>{{ t('monitor.genevaState') }}</dt>
+        <dd :class="{ live: running }">{{ running ? t('monitor.genevaRunning') : stateLabel(geneva.state) }}</dd>
         <dt>{{ t('monitor.genevaReason') }}</dt><dd>{{ reasonLabel(geneva.reason) }}</dd>
         <dt>{{ t('monitor.genevaProcesses') }}</dt>
         <dd>{{ geneva.effective_processes }} / {{ geneva.processes }}</dd>
@@ -194,6 +215,10 @@ async function control(action: 'pause' | 'resume') {
         <dt>{{ t('monitor.genevaSearches') }}</dt><dd>{{ geneva.active_searches }}</dd>
         <dt>{{ t('monitor.genevaQueued') }}</dt><dd>{{ geneva.queued }}</dd>
         <dt>{{ t('monitor.genevaSlots') }}</dt><dd>{{ geneva.active_slots }}</dd>
+        <template v-if="geneva.connected !== undefined">
+          <dt :title="t('monitor.genevaConnectedHint')">{{ t('monitor.genevaConnected') }}</dt>
+          <dd>{{ geneva.connected }}</dd>
+        </template>
         <dt>{{ t('monitor.genevaRetryAfter') }}</dt><dd>{{ geneva.retry_after_seconds }} {{ t('monitor.secondsUnit') }}</dd>
         <dt>{{ t('monitor.genevaReused') }}</dt><dd>{{ geneva.reused }}</dd>
         <dt>{{ t('monitor.genevaChildRss') }}</dt><dd>{{ rss(geneva.child_rss_bytes) }}</dd>
@@ -201,6 +226,16 @@ async function control(action: 'pause' | 'resume') {
           <dt>{{ t('monitor.genevaRemaining') }}</dt><dd>{{ geneva.remaining_seconds }} {{ t('monitor.secondsUnit') }}</dd>
         </template>
       </dl>
+      <template v-if="genevaOn">
+        <h3>{{ t('monitor.genevaRoutes') }}</h3>
+        <ul v-if="geneva.routes?.length" class="jobs routes">
+          <li v-for="r in geneva.routes" :key="`${r.host}:${r.port}:${r.state}:${r.path}`">
+            {{ r.host }}:{{ r.port }} · {{ routePathLabel(r.path) }}
+            <span class="label"> · {{ t(r.state === 'confirmed' ? 'monitor.genevaConfirmed' : 'monitor.genevaProbable') }}</span>
+          </li>
+        </ul>
+        <p v-else class="hint">{{ t('monitor.genevaRoutesNone') }}</p>
+      </template>
       <ul v-if="geneva.jobs && geneva.jobs.length" class="jobs">
         <li v-for="job in geneva.jobs" :key="`${job.host}:${job.port}`">{{ job.host }}:{{ job.port }} · {{ stateLabel(job.state) }}<span v-if="job.workers"> · {{ t('monitor.genevaWorkers') }}: {{ job.workers }}</span></li>
       </ul>
@@ -212,7 +247,14 @@ async function control(action: 'pause' | 'resume') {
         <li>{{ t('monitor.genevaProbable') }}: {{ geneva.detection.probable }}</li>
         <li>{{ t('monitor.genevaInconclusive') }}: {{ geneva.detection.inconclusive }}</li>
       </ul>
-      <p class="hint">{{ t('monitor.genevaDecisions') }}: {{ geneva.decisions.vpn }} / {{ geneva.decisions.block }} / {{ geneva.decisions.direct }} / {{ geneva.decisions.geneva }} · {{ t('monitor.genevaRejected') }}: {{ geneva.rejected }}</p>
+      <h3>{{ t('monitor.genevaDecisions') }}</h3>
+      <dl class="facts">
+        <dt>{{ t('monitor.genevaDecisionsVpn') }}</dt><dd>{{ geneva.decisions.vpn }}</dd>
+        <dt>{{ t('monitor.genevaDecisionsBlock') }}</dt><dd>{{ geneva.decisions.block }}</dd>
+        <dt>{{ t('monitor.genevaDecisionsDirect') }}</dt><dd>{{ geneva.decisions.direct }}</dd>
+        <dt>{{ t('monitor.genevaDecisionsGeneva') }}</dt><dd>{{ geneva.decisions.geneva }}</dd>
+        <dt>{{ t('monitor.genevaRejected') }}</dt><dd>{{ geneva.rejected }}</dd>
+      </dl>
       <template v-if="geneva.strategies && geneva.strategies.length">
         <h3>{{ t('monitor.genevaStrategies') }}</h3>
         <div class="history-scroll">
@@ -252,8 +294,10 @@ async function control(action: 'pause' | 'resume') {
 </template>
 
 <style scoped>
+.live{color:var(--ok);font-weight:600}
 .notice{color:var(--warn)}
 .notice a{color:var(--accent)}
+.routes{max-height:16rem;overflow-y:auto}
 .page{padding:16px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin-top:12px}
 .card{display:flex;flex-direction:column;gap:6px;padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--surface)}
