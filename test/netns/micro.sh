@@ -12,8 +12,11 @@ case "$1" in
         mkdir -p /var/lock /var/run
         # The disposable router needs network tools, not LuCI or telephony.
         sed -i '/\/luci$/d; /\/telephony$/d; /\/routing$/d' /etc/opkg/distfeeds.conf
-        opkg update
-        opkg install ip-full iptables-nft iptables-mod-tproxy curl nftables-json
+        . /opkg-retry.sh
+        OPKG=$(command -v opkg)
+        KP_OPKG_TMP=/tmp
+        opkg_fetch update
+        opkg_fetch install ip-full iptables-nft iptables-mod-tproxy curl nftables-json
         # A competing fw4 destination NAT rule must not win LAN DNS, even
         # when registered first. Nothing listens on the competing port.
         cat >/etc/config/https-dns-proxy <<'UCI'

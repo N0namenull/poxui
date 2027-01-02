@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+
+	"github.com/n0namenull/poxui/internal/childproc"
 )
 
 // Runner executes external commands and permits recording substitutes in tests.
@@ -42,7 +44,11 @@ func runFirewallCommand(ctx context.Context, stdin, name string, args []string, 
 		stdout = new(bytes.Buffer)
 		cmd.Stdout = stdout
 	}
-	if err := cmd.Run(); err != nil {
+	err := childproc.Start(cmd)
+	if err == nil {
+		err = cmd.Wait()
+	}
+	if err != nil {
 		if exit, ok := err.(*exec.ExitError); ok {
 			exit.Stderr = stderr.Bytes()
 		}

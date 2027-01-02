@@ -1,6 +1,8 @@
 # Changelog
 
-## PoxUI 0.5.2
+## PoxUI 0.5.3
+
+- Stagger firewall and Geneva process launches to limit transient memory usage without serializing active searches.
 
 - On native OpenWrt, handle LAN IPv4 DNS before https-dns-proxy's Force DNS redirect without changing dnsmasq or the selected DNS route.
 

@@ -13,6 +13,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/n0namenull/poxui/internal/childproc"
 )
 
 var errProtocol = errors.New("invalid Geneva protocol")
@@ -144,7 +146,7 @@ func (c *runtimeCLI) run(parent context.Context, args []string, handle func([]by
 		return err
 	}
 	cmd.WaitDelay = time.Second
-	if err = cmd.Start(); err != nil {
+	if err = childproc.Start(cmd); err != nil {
 		return err
 	}
 	pid := cmd.Process.Pid

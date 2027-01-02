@@ -61,6 +61,7 @@ docker import --platform linux/arm64 --change "LABEL poxui.openwrt.owner=$owner"
 docker run --rm --init --privileged --name "$owner" --label "poxui.openwrt.owner=$owner" \
     -e "KP_OPENWRT_VERSION=$version" -v "$work:/binaries:ro" \
     -v "$PWD/test/netns/micro.sh:/micro.sh:ro" \
+    -v "$PWD/test/entware/opkg-retry.sh:/opkg-retry.sh:ro" \
     -v "$PWD/test/openwrt/geo-service.sh:/platform-service.sh:ro" \
     -v "$PWD/tools/poxui.openwrt:/platform-controller:ro" \
     "$image" /bin/sh /micro.sh openwrt
