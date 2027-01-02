@@ -10,6 +10,8 @@ case "$1" in
     openwrt)
         grep -F "$KP_OPENWRT_VERSION" /etc/openwrt_release
         mkdir -p /var/lock /var/run
+        # The disposable router needs network tools, not LuCI or telephony.
+        sed -i '/\/luci$/d; /\/telephony$/d; /\/routing$/d' /etc/opkg/distfeeds.conf
         opkg update
         opkg install ip-full iptables-nft iptables-mod-tproxy curl
         ipt=$(command -v iptables)

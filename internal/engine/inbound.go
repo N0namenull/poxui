@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/sagernet/sing-box/adapter"
@@ -108,11 +110,36 @@ func (s *inboundState) pause() error {
 
 // activate starts a replacement's listeners. Resuming the old instance
 // instead unparks its accept loops, with no new bind.
-func (s *inboundState) activate() error {
-	if err := startListeners(s.listeners); err != nil {
-		return err
+func (s *inboundState) activate(ctx context.Context, previous *inboundState) error {
+	// A concurrent fork can briefly retain the old sockets until exec.
+	// Only a TCP bind failure rolls back the entire batch before admission.
+	for delay := time.Millisecond; ; delay *= 2 {
+		err := startListeners(s.listeners)
+		if err == nil {
+			return s.resume()
+		}
+		bind, ok := err.(*TCPListenerStartError)
+		if !ok || !errors.Is(bind, syscall.EADDRINUSE) ||
+			delay > 32*time.Millisecond || !previous.usedTCPPort(bind.Port) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(delay):
+		}
 	}
-	return s.resume()
+}
+
+func (s *inboundState) usedTCPPort(port uint16) bool {
+	if s != nil {
+		for _, l := range s.listeners {
+			if l.options.Listen.ListenPort == port && slices.Contains(l.options.Network, N.NetworkTCP) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (s *inboundState) resume() error {

@@ -170,6 +170,7 @@ func (e *Engine) ApplyPrepared(callCtx context.Context, config []byte, prepare f
 		}
 	}
 	// Close the old instance first because both instances bind the same ports.
+	previous := e.inbound
 	e.closeLocked()
 	paused = false
 	if err := instance.Start(); err != nil {
@@ -182,7 +183,7 @@ func (e *Engine) ApplyPrepared(callCtx context.Context, config []byte, prepare f
 		hook(e.selectLocked)
 	}
 	if state.held {
-		if err := state.activate(); err != nil {
+		if err := state.activate(callCtx, previous); err != nil {
 			e.closeLocked()
 			return false, fmt.Errorf("start interception listeners: %w", err)
 		}

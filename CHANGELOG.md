@@ -1,6 +1,8 @@
 # Changelog
 
-## PoxUI 0.5.0
+## PoxUI 0.5.1
+
+- Allow a brief handoff when Apply needs a TCP redirect port still held by the previous configuration. Persistent port conflicts still fail Apply.
 
 - **Access change:** devices on the primary private LAN can read the VLESS link and change DNS and routing without a token by default. Set `api.require_token: true` before upgrading on a shared LAN. Changing panel access still requires a token.
 - Add VLESS transports including WebSocket, gRPC, HTTP, HTTPUpgrade, XHTTP and QUIC with TLS.

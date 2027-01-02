@@ -81,7 +81,7 @@ func describeConfigFailure(err error) string {
 	reason := "apply interception configuration"
 	switch {
 	case errors.Is(err, ErrEngineApply):
-		return ErrEngineApply.Error()
+		reason = ErrEngineApply.Error()
 	case errors.As(err, &savedFailure):
 		return savedFailure.Error()
 	case errors.Is(err, compile.ErrIngressRuleBudget):

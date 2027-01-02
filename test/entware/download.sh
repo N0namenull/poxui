@@ -7,6 +7,6 @@
 
 # Downloads URL $1 to file $2.
 download() {
-    curl -fsSL --retry 5 --retry-connrefused --retry-max-time 300 \
-        --connect-timeout 10 --max-time 120 "$1" -o "$2"
+    curl -fsSL --retry 8 --retry-connrefused --retry-max-time 300 \
+        --connect-timeout 20 --max-time 120 "$1" -o "$2"
 }

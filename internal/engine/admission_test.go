@@ -69,6 +69,22 @@ func TestTCPRedirectRangeBindsAndClosesEveryPort(t *testing.T) {
 	requireTCPRangeUnbound(t, base, base+31)
 }
 
+func TestRedirectReplacementWithOverlappingRange(t *testing.T) {
+	base, sockets := testutil.ReserveTCPRange(t, 50)
+	testutil.CloseTCPRange(sockets)
+	e := &Engine{}
+	t.Cleanup(func() { e.Close() })
+	for offset := 0; offset <= 18; offset += 2 {
+		port := base + offset
+		if restarted, err := e.Apply(redirectConfig(port, "")); err != nil || !restarted {
+			t.Fatalf("replace at %d: restarted=%t, err=%v", port, restarted, err)
+		}
+		if !tcpBound(t, port) || !tcpBound(t, port+31) || (offset > 0 && tcpBound(t, port-1)) {
+			t.Fatalf("incorrect listener ownership after replacement at %d", port)
+		}
+	}
+}
+
 func TestTCPRedirectRangeRejectsOccupiedPortAndReleasesOthers(t *testing.T) {
 	for _, mode := range []string{"startup", "replacement"} {
 		t.Run(mode, func(t *testing.T) {
