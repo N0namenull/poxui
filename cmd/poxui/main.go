@@ -150,6 +150,15 @@ func run() int {
 		go publishStartupState(ctx, state, listening, path, log)
 	}
 	nativeOpenWrt := os.Getenv("POXUI_FW4_EVENTS") == "1"
+	if nativeOpenWrt {
+		// procd may start either service first. Do not depend on a live
+		// proxy socket or on the order in which fw4 registers its hooks.
+		_, err := os.Stat("/etc/config/https-dns-proxy")
+		fw.ConfigureOpenWrt(err == nil)
+		if err == nil {
+			log.Info("https-dns-proxy detected; intercepting LAN DNS before fw4")
+		}
+	}
 	panelConfig := cfg.API
 	d := daemon.New(daemon.Options{
 		AutoGeo:    true,

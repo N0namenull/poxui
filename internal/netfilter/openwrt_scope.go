@@ -45,9 +45,16 @@ func (f *Firewall) replaceOpenWrtScope(ctx context.Context, p Plan, guardOnly bo
 	if err != nil {
 		return err
 	}
+	if err := f.replaceNFTTable(ctx, scopeTable, chains); err != nil {
+		return fmt.Errorf("replace OpenWrt scope firewall: %w", err)
+	}
+	return nil
+}
+
+func (f *Firewall) replaceNFTTable(ctx context.Context, table string, chains []scopeChain) error {
 	var b strings.Builder
-	b.WriteString(deleteScopeTable)
-	fmt.Fprintf(&b, "table ip %s {\n", scopeTable)
+	b.WriteString(deleteNFTTable(table))
+	fmt.Fprintf(&b, "table ip %s {\n", table)
 	for _, c := range chains {
 		fmt.Fprintf(&b, "  chain %s {\n    type %s hook %s priority %d; policy accept;\n", c.name, c.kind, c.hook, c.priority)
 		for _, rule := range c.rules {
@@ -56,19 +63,18 @@ func (f *Firewall) replaceOpenWrtScope(ctx context.Context, p Plan, guardOnly bo
 		b.WriteString("  }\n")
 	}
 	b.WriteString("}\n")
-	if err := f.Run.Run(ctx, b.String(), "nft", "-f", "-"); err != nil {
-		return fmt.Errorf("replace OpenWrt scope firewall: %w", err)
-	}
-	return nil
+	return f.Run.Run(ctx, b.String(), "nft", "-f", "-")
 }
 
 // Nonexclusive add makes delete idempotent on nft versions without destroy;
 // both commands must be in the same transaction, including during replace.
-const deleteScopeTable = "add table ip " + scopeTable + "\ndelete table ip " + scopeTable + "\n"
+func deleteNFTTable(name string) string {
+	return "add table ip " + name + "\ndelete table ip " + name + "\n"
+}
 
 // RemoveOpenWrtScope deletes only the owned scope table, if present.
 func (f *Firewall) RemoveOpenWrtScope(ctx context.Context) error {
-	if err := f.Run.Run(ctx, deleteScopeTable, "nft", "-f", "-"); err != nil {
+	if err := f.Run.Run(ctx, deleteNFTTable(scopeTable), "nft", "-f", "-"); err != nil {
 		return fmt.Errorf("remove OpenWrt scope firewall: %w", err)
 	}
 	return nil
@@ -101,20 +107,24 @@ func (f *Firewall) verifyOpenWrtScope(ctx context.Context, p Plan, guardOnly boo
 	if err != nil {
 		return err
 	}
+	if err := f.verifyNFTTable(ctx, scopeTable, chains); err != nil {
+		return fmt.Errorf("verify OpenWrt scope firewall: %w", err)
+	}
+	return nil
+}
+
+func (f *Firewall) verifyNFTTable(ctx context.Context, table string, chains []scopeChain) error {
 	runner, ok := f.Run.(interface {
 		Capture(context.Context, string, ...string) ([]byte, error)
 	})
 	if !ok {
-		return fmt.Errorf("verify OpenWrt scope firewall: runner cannot capture nft output")
+		return fmt.Errorf("runner cannot capture nft output")
 	}
-	raw, err := runner.Capture(ctx, "nft", "-j", "list", "table", "ip", scopeTable)
+	raw, err := runner.Capture(ctx, "nft", "-j", "list", "table", "ip", table)
 	if err != nil {
-		return fmt.Errorf("verify OpenWrt scope firewall: %w", err)
+		return err
 	}
-	if err := verifyScopeTable(raw, chains); err != nil {
-		return fmt.Errorf("verify OpenWrt scope firewall: %w", err)
-	}
-	return nil
+	return verifyNFTDump(raw, table, chains)
 }
 
 type scopeChain struct {
@@ -233,7 +243,7 @@ func scopeRuleID(rule string) string {
 	return fmt.Sprintf("poxui:%x", sha256.Sum256([]byte(rule)))
 }
 
-func verifyScopeTable(raw []byte, want []scopeChain) error {
+func verifyNFTDump(raw []byte, name string, want []scopeChain) error {
 	type nftObject struct {
 		Family, Table, Name, Chain, Hook, Type, Policy, Comment string
 		Prio                                                    int
@@ -245,13 +255,13 @@ func verifyScopeTable(raw []byte, want []scopeChain) error {
 	if err := json.Unmarshal(raw, &dump); err != nil {
 		return fmt.Errorf("decode nft table: %w", err)
 	}
-	validTable := func(o *nftObject) bool { return o.Family == "ip" && o.Table == scopeTable }
+	validTable := func(o *nftObject) bool { return o.Family == "ip" && o.Table == name }
 	var table bool
 	chains := make(map[string]*nftObject, len(want))
 	rules := make(map[string][]string, len(want))
 	for _, o := range dump.NFTables {
 		switch {
-		case o.Table != nil && o.Table.Family == "ip" && o.Table.Name == scopeTable:
+		case o.Table != nil && o.Table.Family == "ip" && o.Table.Name == name:
 			table = true
 		case o.Chain != nil && validTable(o.Chain):
 			chains[o.Chain.Name] = o.Chain
@@ -260,7 +270,7 @@ func verifyScopeTable(raw []byte, want []scopeChain) error {
 		}
 	}
 	if !table || len(chains) != len(want) || len(rules) != len(want) {
-		return fmt.Errorf("nft table ip %s is missing or incomplete", scopeTable)
+		return fmt.Errorf("nft table ip %s is missing or incomplete", name)
 	}
 	for _, c := range want {
 		if got := chains[c.name]; got == nil || got.Type != c.kind || got.Hook != c.hook || got.Prio != c.priority || got.Policy != "accept" {

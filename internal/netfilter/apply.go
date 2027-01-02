@@ -59,6 +59,9 @@ type Firewall struct {
 	Run      Runner
 	IPTables string // iptables executable name or path
 	Restore  string // iptables-restore executable name or path
+
+	nativeOpenWrt bool
+	earlyDNS      bool
 }
 
 // NewFirewall resolves iptables commands through PATH and executes them on the host.
@@ -87,6 +90,9 @@ func (f *Firewall) Apply(ctx context.Context, p Plan) error {
 		if err := f.Run.Run(ctx, "", f.IPTables, "-w", "-t", j.Table, "-I", j.From, "1", "-j", j.To); err != nil {
 			return describeJumpInsertFailure(ctx, j, err)
 		}
+	}
+	if f.nativeOpenWrt {
+		return f.replaceEarlyDNS(ctx, p)
 	}
 	return nil
 }
@@ -155,6 +161,11 @@ func (f *Firewall) DetachKeepingFakeIPGuard(ctx context.Context, p Plan) error {
 
 func (f *Firewall) detach(ctx context.Context, p Plan, keepFakeIPGuard bool) error {
 	var errs []error
+	if f.nativeOpenWrt {
+		if err := f.removeEarlyDNS(ctx); err != nil {
+			errs = append(errs, err)
+		}
+	}
 	jumps := p.Jumps()
 	for i := len(jumps) - 1; i >= 0; i-- {
 		j := jumps[i]

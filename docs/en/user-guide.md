@@ -78,6 +78,14 @@ Routing DNS through VLESS requires DoH or DoT. Configure bootstrap addresses for
 
 Choose **Apply** once after reviewing the complete draft. Validation errors identify the affected field. **Discard** restores the saved draft; a failed Apply leaves the draft available for correction.
 
+### OpenWrt: https-dns-proxy with Force DNS
+
+Leave **Force DNS** enabled. At startup the native fw4 service detects `/etc/config/https-dns-proxy`. PoxUI intercepts ordinary LAN IPv4 DNS (UDP and TCP port 53) before fw4. It does not change UCI, dnsmasq, its cache or the proxy. Restart PoxUI after installing or removing the proxy package.
+
+The DNS route and upstreams in **Settings → DNS** still apply. With the default system resolver, dnsmasq forwards to the proxy if configured by the package. If you already use **Direct** and `udp://127.0.0.1:5053`, keep that setting if the proxy listens there. Do not point dnsmasq back at PoxUI when PoxUI uses dnsmasq.
+
+Check `nft -n list chain ip poxui_dns dns` before and after a new client lookup. The `POXUI_DNS` iptables counters can stay at zero. Exempt sources retain the router's DNS policy; a dedicated OpenWrt scope keeps its own listener. The hook does not capture IPv6, browser DoH or router-originated queries. On normal stop, PoxUI removes its hook and fw4 handles new queries again.
+
 ## 6. Verify from a client
 
 Use a participating test device:

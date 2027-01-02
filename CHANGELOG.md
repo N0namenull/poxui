@@ -1,5 +1,9 @@
 # Changelog
 
+## PoxUI 0.5.2
+
+- On native OpenWrt, handle LAN IPv4 DNS before https-dns-proxy's Force DNS redirect without changing dnsmasq or the selected DNS route.
+
 ## PoxUI 0.5.1
 
 - Allow a brief handoff when Apply needs a TCP redirect port still held by the previous configuration. Persistent port conflicts still fail Apply.

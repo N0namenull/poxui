@@ -37,6 +37,12 @@ func (f *Firewall) Check(ctx context.Context, p Plan) *CheckFailure {
 			return &CheckFailure{Table: "filter", Chain: ChainQUIC, Target: "REJECT", ExitCode: code, Reason: reason, Error: err.Error()}
 		}
 	}
+	if f.earlyDNS {
+		if err := f.verifyEarlyDNS(ctx, p); err != nil {
+			exitCode, reason := jumpCommandStatus(ctx, err)
+			return &CheckFailure{Table: "ip " + earlyDNSTable, Chain: "dns", ExitCode: exitCode, Reason: reason, Error: err.Error()}
+		}
+	}
 	if err := f.VerifyOpenWrtScope(ctx, p); err != nil {
 		exitCode, reason := jumpCommandStatus(ctx, err)
 		return &CheckFailure{Table: "ip " + scopeTable, Chain: "scope hooks", ExitCode: exitCode, Reason: reason, Error: err.Error()}

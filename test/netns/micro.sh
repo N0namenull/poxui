@@ -13,7 +13,26 @@ case "$1" in
         # The disposable router needs network tools, not LuCI or telephony.
         sed -i '/\/luci$/d; /\/telephony$/d; /\/routing$/d' /etc/opkg/distfeeds.conf
         opkg update
-        opkg install ip-full iptables-nft iptables-mod-tproxy curl
+        opkg install ip-full iptables-nft iptables-mod-tproxy curl nftables-json
+        # A competing fw4 destination NAT rule must not win LAN DNS, even
+        # when registered first. Nothing listens on the competing port.
+        cat >/etc/config/https-dns-proxy <<'UCI'
+config main 'config'
+    option force_dns '1'
+config https-dns-proxy
+    option listen_addr '127.0.0.1'
+    option listen_port '5053'
+UCI
+        nft -f - <<'NFT'
+table inet fw4 {
+    chain fixture_dns {
+        type nat hook prerouting priority -100; policy accept;
+        iifname "kp-lan" udp dport 53 redirect to :1053
+        iifname "kp-lan" tcp dport 53 redirect to :1053
+    }
+}
+NFT
+        export POXUI_FW4_EVENTS=1
         ipt=$(command -v iptables)
         "$ipt" --version | grep -F '(nf_tables)'
         for side in lan wan; do
@@ -101,6 +120,17 @@ wait_ready() {
 }
 wait_ready
 ip netns exec lan /binaries/probe
+if [ "$1" = openwrt ]; then
+    for proto in udp tcp; do
+        nft -n list chain ip poxui_dns dns | grep -Eq "$proto dport 53 counter packets [1-9]"
+    done
+    nft delete table ip poxui_dns
+    for i in $(seq 1 15); do
+        nft list chain ip poxui_dns dns >/dev/null 2>&1 && break
+        sleep 1
+    done
+    nft list chain ip poxui_dns dns
+fi
 "$ipt" -w -t mangle -D PREROUTING -j POXUI_UDP
 wait_ready
 ip netns exec lan /binaries/probe
@@ -114,7 +144,18 @@ kill -TERM "$daemon"
 wait "$daemon"
 daemon=
 case "$1" in
-    openwrt) config_dir=/etc/poxui; journal_dir=/var/lib/poxui/journal ;;
+    openwrt)
+        if nft list table ip poxui_dns >/dev/null 2>&1; then
+            echo 'PoxUI DNS hook survived shutdown' >&2
+            exit 1
+        fi
+        nft -n list chain inet fw4 fixture_dns | grep -q 'redirect to :1053'
+        nft flush chain inet fw4 fixture_dns
+        nft delete chain inet fw4 fixture_dns
+        rm /etc/config/https-dns-proxy
+        unset POXUI_FW4_EVENTS
+        config_dir=/etc/poxui; journal_dir=/var/lib/poxui/journal
+        ;;
     entware) config_dir=/opt/etc/poxui; journal_dir=/opt/var/lib/poxui/journal ;;
 esac
 . /platform-service.sh
