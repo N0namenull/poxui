@@ -1,5 +1,9 @@
 # Changelog
 
+## PoxUI 0.5.5
+
+- Fix bootstrap firewall validation when Geneva is enabled. The installer checks the main DNS and routing rules separately from Geneva and reports `iptables-restore` errors.
+
 ## PoxUI 0.5.4
 
 - Account for exiting Geneva helpers when checking memory pressure.

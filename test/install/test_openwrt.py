@@ -994,6 +994,43 @@ fi
         self.assertEqual((self.prefix / 'actions').read_bytes(), actions)
         self.assert_installed(first)
 
+    def test_dnat_preflight_separates_geneva_and_keeps_udp_jump_detection(self):
+        manager = self.require_tproxy_package()
+        binary = self.release('v1.2.3', dry_run='''
+cat <<'PLAN'
+# iptables-restore --noflush
+*mangle
+:POXUI_UDP - [0:0]
+-A POXUI_UDP -p udp -m conntrack --ctstate DNAT --ctdir REPLY -j RETURN
+COMMIT
+
+# Geneva: two runtime slots, one evaluator, TCP 80/443
+*raw
+:POXUI_GNV_RAW - [0:0]
+-F POXUI_GNV_RAW
+-A POXUI_GNV_RAW -j CT --notrack
+COMMIT
+*mangle
+:POXUI_GNV_OUT - [0:0]
+-A POXUI_GNV_OUT -j NFQUEUE --queue-num 320
+COMMIT
+
+# jumps
+iptables -t mangle -I PREROUTING 1 -j POXUI_UDP
+PLAN
+''')
+        probe = self.prefix / 'restore-probe'
+        self.executable(self.prefix / 'usr/sbin/iptables-restore', '''
+[ "$*" = '--noflush --test' ] || exit 99
+cat > "$POXUI_PREFIX/restore-probe"
+if grep -q POXUI_GNV "$POXUI_PREFIX/restore-probe"; then exit 1; fi
+''')
+        result = self.install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_installed(binary)
+        self.assertIn('--ctstate DNAT --ctdir REPLY', probe.read_text())
+        self.assert_package_transaction('opkg', manager, ['iptables-mod-tproxy'])
+
     def test_dnat_preflight_keeps_running_release_and_retries_only_lock_contention(self):
         first = self.release('v1.2.3')
         self.assertEqual(self.install().returncode, 0)
@@ -1008,6 +1045,7 @@ printf '%s\\n' 'synthetic-password' '# iptables-restore --noflush' '*filter' \\
         self.executable(self.prefix / 'usr/sbin/iptables-restore', '''
 [ "$*" = '--noflush --test' ] || exit 99
 cat > "$POXUI_PREFIX/restore-probe"
+echo 'iptables-restore: line 3 failed' >&2
 exit 1
 ''')
 
@@ -1015,6 +1053,7 @@ exit 1
 
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('candidate firewall preflight failed', result.stderr)
+        self.assertIn('iptables-restore: line 3 failed', result.stderr)
         self.assertIn('--ctstate DNAT', probe.read_text())
         self.assertNotIn('synthetic-password', probe.read_text())
         self.assertEqual((self.prefix / 'actions').read_bytes(), actions)

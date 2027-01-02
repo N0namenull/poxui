@@ -967,10 +967,12 @@ chmod 755 "$work/$asset"
 candidate_plan() {
     # Older dry-runs can print credentials. Retain only the firewall section
     # for candidates that require the DNAT conntrack match.
+    # Geneva has a separate raw/mangle transaction, probed by the daemon.
     { "$1" -dry-run -config "$2" 2>/dev/null && printf '\n# PoxUI validation complete\n'; } |
         awk -v file="$work/candidate-firewall" '
             BEGIN { printf "%s", "" > file }
             $0 == "# iptables-restore --noflush" { firewall = 1; next }
+            /^# Geneva:/ { firewall = 0; next }
             $0 == "# jumps" { firewall = 0; jumps = 1 }
             firewall && /^(\*(nat|mangle|filter)$|:|-A |COMMIT$)/ {
                 print > file
@@ -992,7 +994,8 @@ verify_candidate_firewall() {
     [ -s "$work/candidate-firewall" ] || return 0
     firewall_probe "$work/candidate-firewall" "$prefix/$firewall_path/iptables-restore" --noflush --test && return 0
     [ "$?" -ne 2 ] || fail 'xtables lock remained busy during candidate firewall preflight; retry the update'
-    fail 'candidate firewall preflight failed; check the IPv4 conntrack match and iptables-restore --test support'
+    if [ -n "$firewall_error" ]; then printf '%s\n' "$firewall_error" >&2; fi
+    fail 'candidate firewall preflight failed; iptables-restore rejected the candidate rules'
 }
 
 refresh_candidate_plan() {

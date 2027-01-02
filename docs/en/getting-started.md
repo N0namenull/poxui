@@ -324,6 +324,8 @@ For rollback to a known-good bootstrap release, confirm package removal succeede
 
 ## Updates and recovery { #updates-and-recovery }
 
+If bootstrap reports `candidate firewall preflight failed`, use the current bootstrap and check the preceding `iptables-restore` diagnostic. The installer validates the main rules before replacement. The daemon checks Geneva separately; you do not need to turn it off for an update.
+
 The panel does not manage releases. For [native packages](#native-packages), use the package instructions above. For bootstrap installations, use the same command-line bootstrap for installation, update and rollback. Keep a private off-router copy of the configuration, token, exact installed binary and service controller. For native OpenWrt, retain the matching `poxui.openwrt` asset.
 
 Select the destination with `--version vX.Y.Z`. For a scripted update or rollback, also pass `--expect-current vX.Y.Z`; a missing or mismatched installation record aborts before replacement. The installer validates the configuration and target files before replacing the running version and restores the previous files and service when startup fails. It rejects incompatible legacy configurations instead of discarding unsupported settings.
