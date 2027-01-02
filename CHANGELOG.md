@@ -1,6 +1,8 @@
 # Changelog
 
-## PoxUI 0.5.3
+## PoxUI 0.5.4
+
+- Account for exiting Geneva helpers when checking memory pressure.
 
 - Stagger firewall and Geneva process launches to limit transient memory usage without serializing active searches.
 

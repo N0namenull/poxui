@@ -45,11 +45,20 @@ func (m *Manager) sample(now time.Time) {
 		ids = c.children()
 	}
 	sample, ok := stats.ReadPressure("/proc", ids)
-	// A short-lived helper can be reaped between the PID snapshot and stat.
-	if !ok && len(ids) > 0 {
-		if live := c.children(); !slices.Equal(live, ids) {
-			sample, ok = stats.ReadPressure("/proc", live)
+	// Wait can reap a helper before its goroutine finishes draining stderr
+	// and removes the PID. Only resample a changed roster, never a valid
+	// high reading or a missing measurement for a still-registered child.
+	for delay := time.Millisecond; !ok && len(ids) > 0 && delay <= 8*time.Millisecond; delay *= 2 {
+		live := c.children()
+		if slices.Equal(live, ids) {
+			time.Sleep(delay)
+			live = c.children()
+			if slices.Equal(live, ids) {
+				continue
+			}
 		}
+		ids = live
+		sample, ok = stats.ReadPressure("/proc", ids)
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
